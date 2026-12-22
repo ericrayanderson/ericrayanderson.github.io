@@ -26,8 +26,10 @@ export function motionRoll({
   return roll((g.x - (a?.x ?? 0)) / 9.81, (g.y - (a?.y ?? 0)) / 9.81);
 }
 
+const difference = (angle, center) => ((angle - center + 540) % 360) - 180;
+
 export function turning(angle, center) {
-  const diff = ((angle - center + 540) % 360) - 180;
+  const diff = difference(angle, center);
   // Ignore four degrees of hand movement and reach full lock at 26 degrees.
   if (Math.abs(diff) <= 4) return 0;
   return Math.sign(diff) * Math.min(1, (Math.abs(diff) - 4) / 22);
@@ -92,13 +94,34 @@ export class TiltSteering {
     window.screen.orientation?.addEventListener?.("change", this.rotate);
   };
 
-  rotate = () => this.reset(true);
+  // In Kids Mode, turning the wheel far enough to rotate the OS is still
+  // one continuous steering gesture. The sensors use device axes throughout.
+  fixedFrame = false;
+  degrees = 0;
+
+  // If the lap started upright, the first quarter turn chooses the grip.
+  // Shift both sensor baselines even when the OS keeps reporting portrait.
+  chooseGrip(direction) {
+    this.rotating = true;
+    this.steer = this.degrees = 0;
+    for (const sample of Object.values(this.samples)) {
+      if (sample.center != null)
+        sample.center = difference(
+          Math.round(sample.center / 90) * 90 + direction,
+          0,
+        );
+    }
+  }
+
+  rotate = () => {
+    if (!this.fixedFrame) this.reset(true);
+  };
 
   reset(rotating = false) {
     this.rotating = rotating;
     this.start = performance.now() + (rotating ? 350 : 0);
     this.samples = {};
-    this.steer = 0;
+    this.steer = this.degrees = 0;
     this.status = "waiting";
   }
 
@@ -113,7 +136,7 @@ export class TiltSteering {
       sample.center =
         performance.now() - sample.at <= this.timeout ? sample.angle : null;
     }
-    this.steer = 0;
+    this.steer = this.degrees = 0;
   }
 
   orientation = (event) => this.receive("orientation", orientationRoll(event));
@@ -154,6 +177,7 @@ export class TiltSteering {
       return;
     }
     this.status = "ready";
+    this.degrees = difference(sample.angle, sample.center);
     const goal = turning(sample.angle, sample.center);
     this.steer += (goal - this.steer) * (1 - Math.exp(-dt / 0.055));
     if (Math.abs(goal - this.steer) < 0.005) this.steer = goal;

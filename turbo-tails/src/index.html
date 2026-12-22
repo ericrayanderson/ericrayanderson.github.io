@@ -33,101 +33,127 @@
     <title>Turbo Tails • Kart Racing</title>
   </head>
   <body>
-    <div id="view"></div>
-    <div id="home">
-      <div class="left">
-        <div id="logo">
-          <div>TURBO</div>
-          <div>TAILS</div>
-          <small><i></i>KART RACING<i></i></small>
+    <main id="stage">
+      <div id="view"></div>
+      <div id="home">
+        <div class="left">
+          <div id="logo">
+            <div>TURBO</div>
+            <div>TAILS</div>
+            <small><i></i>KART RACING<i></i></small>
+          </div>
+          <button class="gold" id="start">
+            <b data-icon="play"></b>Classic Race
+          </button>
+          <button id="kids" aria-label="Kids Mode" aria-describedby="kidsNote">
+            <b data-icon="star"></b>
+            <span
+              >Kids Mode<small id="kidsNote">1 lap · Just steer</small></span
+            >
+          </button>
+          <button id="help"><b data-icon="pad"></b>Controls</button>
         </div>
-        <button class="gold" id="start">
-          <b data-icon="play"></b>Classic Race
-        </button>
-        <button id="kids" aria-label="Kids Mode" aria-describedby="kidsNote">
-          <b data-icon="star"></b>
-          <span>Kids Mode<small id="kidsNote">1 lap · Just steer</small></span>
-        </button>
-        <button id="help"><b data-icon="pad"></b>Controls</button>
+        <div id="course">
+          <button id="prev" aria-label="Previous course">‹</button
+          ><canvas id="preview" width="170" height="110"></canvas>
+          <div><label id="trackno"></label><span id="track"></span></div>
+          <button id="next" aria-label="Next course">›</button>
+        </div>
       </div>
-      <div id="course">
-        <button id="prev" aria-label="Previous course">‹</button
-        ><canvas id="preview" width="170" height="110"></canvas>
-        <div><label id="trackno"></label><span id="track"></span></div>
-        <button id="next" aria-label="Next course">›</button>
+      <div class="tools">
+        <button
+          id="tilt"
+          hidden
+          aria-label="Tilt steering"
+          aria-pressed="false"
+        >
+          <b data-icon="wheel"></b><span>Tilt steering</span>
+        </button>
+        <button id="audio" aria-label="Toggle sound"></button
+        ><button id="full" aria-label="Fullscreen" data-icon="full"></button
+        ><button
+          id="pause"
+          hidden
+          aria-label="Pause"
+          data-icon="pause"
+        ></button>
       </div>
-    </div>
-    <div class="tools">
-      <button id="tilt" hidden aria-label="Tilt steering" aria-pressed="false">
-        <b data-icon="wheel"></b><span>Tilt steering</span>
-      </button>
-      <button id="audio" aria-label="Toggle sound"></button
-      ><button id="full" aria-label="Fullscreen" data-icon="full"></button
-      ><button id="pause" hidden aria-label="Pause" data-icon="pause"></button>
-    </div>
-    <div id="hud" hidden>
-      <div id="kidsHud">
-        <div id="starCounter">
-          <b data-icon="star"></b><span id="stars">0</span>
+      <div id="hud" hidden>
+        <div id="kidsHud">
+          <div id="starCounter">
+            <b data-icon="star"></b><span id="stars">0</span>
+          </div>
+          <div
+            id="journey"
+            role="progressbar"
+            aria-label="Trip to the finish"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+          >
+            <div id="distance"></div>
+            <b data-icon="flag"></b>
+          </div>
         </div>
         <div
-          id="journey"
-          role="progressbar"
-          aria-label="Trip to the finish"
+          id="starBoost"
+          role="meter"
+          aria-label="Stars toward turbo"
           aria-valuemin="0"
-          aria-valuemax="100"
+          aria-valuemax="5"
           aria-valuenow="0"
         >
-          <div id="distance"></div>
-          <b data-icon="flag"></b>
+          <div id="slots"></div>
+          <b data-icon="Turbo"></b>
+          <div id="starSum" aria-hidden="true"><span></span><span></span></div>
+        </div>
+        <div id="score">
+          <strong id="place"></strong> / 6
+          <div>LAP <span id="lap"></span> / 3</div>
+        </div>
+        <div id="meter" hidden><div></div></div>
+        <div id="timer"></div>
+        <div id="speed"></div>
+        <canvas id="map" width="350" height="240"></canvas>
+        <button id="item" aria-label="Use pickup"></button>
+        <div id="notice"></div>
+        <button id="kidWheel" hidden aria-label="Center wheel">
+          <b data-icon="left"></b><b data-icon="wheel"></b
+          ><b data-icon="right"></b>
+          <span></span>
+        </button>
+        <div id="kidTouch">
+          <button data-key="ArrowLeft" aria-label="Steer left">
+            <b data-icon="left"></b>
+          </button>
+          <button data-key="ArrowRight" aria-label="Steer right">
+            <b data-icon="right"></b>
+          </button>
+        </div>
+        <div id="touch">
+          <button
+            data-key="ArrowLeft"
+            data-icon="left"
+            aria-label="Steer left"
+          ></button
+          ><button
+            data-key="ArrowRight"
+            data-icon="right"
+            aria-label="Steer right"
+          ></button
+          ><button data-key="TouchDrift">DRIFT</button
+          ><button data-key="ArrowDown">BRAKE</button
+          ><button data-key="ArrowUp">GO</button>
         </div>
       </div>
-      <div id="score">
-        <strong id="place"></strong> / 6
-        <div>LAP <span id="lap"></span> / 3</div>
+      <div id="modal" hidden>
+        <section role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
+          <h1 id="dialogTitle"></h1>
+          <article></article>
+          <footer></footer>
+        </section>
       </div>
-      <div id="meter" hidden><div></div></div>
-      <div id="timer"></div>
-      <div id="speed"></div>
-      <canvas id="map" width="350" height="240"></canvas>
-      <button id="item" aria-label="Use pickup"></button>
-      <div id="notice"></div>
-      <button id="kidWheel" hidden aria-label="Center wheel">
-        <b data-icon="left"></b><b data-icon="wheel"></b
-        ><b data-icon="right"></b>
-        <span></span>
-      </button>
-      <div id="kidTouch">
-        <button data-key="ArrowLeft" aria-label="Steer left">
-          <b data-icon="left"></b>
-        </button>
-        <button data-key="ArrowRight" aria-label="Steer right">
-          <b data-icon="right"></b>
-        </button>
-      </div>
-      <div id="touch">
-        <button
-          data-key="ArrowLeft"
-          data-icon="left"
-          aria-label="Steer left"
-        ></button
-        ><button
-          data-key="ArrowRight"
-          data-icon="right"
-          aria-label="Steer right"
-        ></button
-        ><button data-key="TouchDrift">DRIFT</button
-        ><button data-key="ArrowDown">BRAKE</button
-        ><button data-key="ArrowUp">GO</button>
-      </div>
-    </div>
-    <div id="modal" hidden>
-      <section role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
-        <h1 id="dialogTitle"></h1>
-        <article></article>
-        <footer></footer>
-      </section>
-    </div>
+    </main>
     <script type="module" src="/main.js"></script>
   </body>
 </html>

@@ -1,6 +1,14 @@
 import { readPad } from "./gamepad.js";
+import { KidsLandscape } from "./landscape.js";
+import { makeStarMeter } from "./star-meter.js";
 import { TiltSteering } from "./tilt.js";
-import { startKidsRace, driveKidsRace, drawStars } from "./kids.js";
+import {
+  startKidsRace,
+  driveKidsRace,
+  drawStars,
+  starGoal,
+  turboDuration,
+} from "./kids.js";
 import {
   audio,
   beep,
@@ -8,7 +16,6 @@ import {
   quiet,
   toggle,
   sound,
-  starChime,
   victoryChime,
 } from "./sound.js";
 import "./style.css";
@@ -44,6 +51,7 @@ document
   .querySelectorAll("[data-icon]")
   .forEach((e) => (e.innerHTML = icon(e.dataset.icon)));
 $("audio").innerHTML = icon("sound");
+const drawStarMeter = makeStarMeter($("starBoost"), icon("star"));
 let renderer;
 try {
   renderer = new T.WebGLRenderer({
@@ -151,13 +159,23 @@ $("prev").onclick = () => load(course - 1);
 $("next").onclick = () => load(course + 1);
 let quality = 1,
   frames = 0,
-  period = 0;
+  period = 0,
+  renderWidth = 0,
+  renderHeight = 0;
+const tilt = new TiltSteering();
+const landscape = new KidsLandscape($("stage"), tilt, resize);
 function resize() {
-  renderer.setPixelRatio(
-    Math.min(devicePixelRatio, 1.6, 1800 / innerWidth) * quality,
-  );
-  renderer.setSize(innerWidth, innerHeight);
-  camera.aspect = innerWidth / innerHeight;
+  const { width, height } = landscape.measure();
+  // A rotation often swaps the browser dimensions without changing the
+  // game dimensions. Keep the current WebGL buffer in that case.
+  const ratio = Math.min(devicePixelRatio, 1.6, 1800 / width) * quality;
+  if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+  if (renderWidth !== width || renderHeight !== height) {
+    renderWidth = width;
+    renderHeight = height;
+    renderer.setSize(width, height);
+  }
+  camera.aspect = width / height;
   camera.updateProjectionMatrix();
 }
 onresize = resize;
@@ -344,7 +362,6 @@ function dialog(title, body, actions) {
   foot.firstChild.focus({ preventScroll: true });
 }
 // Motion access is opt-in on each page load, including bookmarked Kids Mode.
-const tilt = new TiltSteering();
 const touchDevice =
   navigator.maxTouchPoints > 0 || matchMedia("(any-pointer: coarse)").matches;
 let askingForTilt = false;
@@ -466,6 +483,7 @@ wheelButton.onclick = () => {
 };
 function updateTilt(dt) {
   tilt.update(dt);
+  landscape.followGrip();
   const ready = tilt.status === "ready";
   const angle = "rotate(" + Math.round(tilt.steer * 58) + "deg)";
   if (!ride) {
@@ -531,9 +549,9 @@ $("help").onclick = () => {
       (pad.connected
         ? "Use the D-pad to highlight the star. Press Start to play. Steer with the stick. Any face button makes the kart hop."
         : touch
-          ? "Tap Kids Mode and allow motion. Turn the screen like a steering wheel. After the stars, the next track starts automatically. If tilt is off, use the arrows."
+          ? "Hold the screen sideways. Tap Kids Mode and allow motion. Tilt to steer, or use the arrows if tilt is off. Keep tilting to play the next track."
           : "Press K to play. Steer with the arrows for extra stars. Press Space to hop.") +
-      " The kart drives itself all the way to the finish.</p>" +
+      " The kart drives itself. Collect five stars for turbo!</p>" +
       (touch
         ? "<p>Tilt steering · Tap the wheel on the main menu and allow motion. Hold the screen facing you and turn it like a wheel. Tap the wheel during a race to center it.</p>"
         : "") +
@@ -549,6 +567,7 @@ $("help").onclick = () => {
 function home() {
   mode = "home";
   quality = 1;
+  landscape.setActive(false);
   resize();
   ride = null;
   if (kidsOnlyTilt) {
@@ -648,8 +667,10 @@ function start() {
     localStorage.setItem("turbo-tails-mode", ride ? "kids" : "classic");
   } catch {}
   document.body.classList.toggle("kidsRace", !!ride);
+  landscape.setActive(!!ride && touchDevice);
   if (world.starCourse) world.starCourse.visible = false;
   if (ride) {
+    drawStarMeter(null);
     $("stars").textContent = "0";
     $("starCounter").classList.remove("collected");
   }
@@ -746,28 +767,24 @@ onkeyup = (e) => (keys[e.code] = false);
 const fingers = new Map();
 const touchZone = $("kidTouch");
 function hopWidth() {
-  return camera.aspect <= 1 ? 0.2 : 0.12;
+  return !landscape.active && camera.aspect <= 1 ? 0.2 : 0.12;
 }
-function touchDirection(e) {
-  return e.clientX < innerWidth / 2 ? -1 : 1;
+function touchDirection(x) {
+  return x < 0.5 ? -1 : 1;
 }
 touchZone.onpointerdown = (e) => {
   if (!ride) return;
-  const overKart =
-    Math.abs(e.clientX / innerWidth - 0.5) < hopWidth() &&
-    Math.abs(e.clientY / innerHeight - 0.64) < 0.2;
+  const { x, y } = landscape.point(e);
+  const overKart = Math.abs(x - 0.5) < hopWidth() && Math.abs(y - 0.64) < 0.2;
   if (overKart) hop();
   touchZone.setPointerCapture(e.pointerId);
-  fingers.set(e.pointerId, overKart ? 0 : touchDirection(e));
+  fingers.set(e.pointerId, overKart ? 0 : touchDirection(x));
 };
 touchZone.onpointermove = (e) => {
   if (!fingers.has(e.pointerId)) return;
-  if (
-    !fingers.get(e.pointerId) &&
-    Math.abs(e.clientX / innerWidth - 0.5) < hopWidth()
-  )
-    return;
-  fingers.set(e.pointerId, touchDirection(e));
+  const { x } = landscape.point(e);
+  if (!fingers.get(e.pointerId) && Math.abs(x - 0.5) < hopWidth()) return;
+  fingers.set(e.pointerId, touchDirection(x));
 };
 touchZone.onlostpointercapture =
   touchZone.onpointerup =
@@ -919,7 +936,6 @@ function step(dt) {
       wasAirborne = me.air > 0;
     driveKidsRace(ride, world, cars, steer, gas, dt);
     if (ride.stars !== before) {
-      starChime();
       $("stars").textContent = ride.stars;
       $("starCounter").classList.add("collected");
     }
@@ -1108,6 +1124,7 @@ const sparks = Array.from({ length: 22 }, () =>
     0.38,
   ),
 );
+const boostColors = [0x52ffec, 0xffdf24, 0xff72be, 0xfffeeb];
 function race(dt) {
   if (mode === "paused" || mode === "finish") return;
   if (mode === "count") {
@@ -1143,7 +1160,7 @@ function race(dt) {
     c.head.position.y += Math.sin(time * 19) * c.v * 0.00055;
   }
   let { p, t } = world.at(me.d, me.x);
-  let portrait = camera.aspect <= 1;
+  let portrait = !landscape.active && camera.aspect <= 1;
   camera.position.copy(p).addScaledVector(t, portrait ? -8 : -6.3);
   camera.position.y = portrait ? 4.5 : 3.55;
   let look = world.at(me.d + 7, me.x * 0.69).p;
@@ -1171,9 +1188,11 @@ function race(dt) {
     s.rotation.y = me.g.rotation.y;
     s.material.color.set(
       ride
-        ? i % 3
-          ? 0xffd427
-          : 0xffffbe
+        ? ride.pickup?.total === starGoal && ride.pickup.age < turboDuration
+          ? boostColors[i % boostColors.length]
+          : i % 3
+            ? 0xffd427
+            : 0xffffbe
         : me.boost || charge >= 1
           ? i % 3
             ? 0x19eeff
@@ -1186,6 +1205,7 @@ function race(dt) {
     count > 0 ? Math.ceil(count) : flashTime > 0 ? flash : "";
   if (ride) {
     drawStars(world, ride, me, time);
+    drawStarMeter(ride.pickup);
     touchZone.firstElementChild.classList.toggle("steering", ride.steer < -0.1);
     touchZone.lastElementChild.classList.toggle("steering", ride.steer > 0.1);
     $("journey").setAttribute("aria-valuenow", Math.round(ride.progress * 100));

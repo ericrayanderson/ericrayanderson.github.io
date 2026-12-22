@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { createServer } from "vite";
 import { makeWorld } from "../src/world.js";
 import { Scene } from "three";
-import { checkKidsTrack } from "./kids.mjs";
+import { checkKidsTrack, checkStarMeter } from "./kids.mjs";
 import { checkTilt } from "./tilt.mjs";
 
 for (let id = 0; id < 3; id++) {
@@ -19,7 +19,7 @@ for (let id = 0; id < 3; id++) {
   }
 }
 let server = await createServer({
-  server: { host: "127.0.0.1", port: 4173 },
+  server: { host: "127.0.0.1", port: 4173, hmr: false },
   logLevel: "error",
 });
 await server.listen();
@@ -43,6 +43,7 @@ try {
       body:
         (await res.text()) +
         `
+window.drawPickup=drawStarMeter
 window.finishKidsRide=()=>{
   count=0;mode="race";
   for(let n=0;n<5500 && mode==="race";n++) step(0.01)
@@ -117,6 +118,7 @@ return {id,rank,laps:splits.length,items,charged,elapsed,record:+localStorage.ge
   await p.getByText("Play again").click();
   const replay = await p.evaluate(() => window.rideState());
   assert(replay.active && replay.stars === 0 && replay.visibleFriends === 3);
+  await checkStarMeter(p);
   await p.evaluate(() => window.finishKidsRide());
   await p.getByText("Next track").click();
   assert.equal(await p.locator("#track").textContent(), "Coral Coast");
@@ -133,6 +135,7 @@ return {id,rank,laps:splits.length,items,charged,elapsed,record:+localStorage.ge
   assert.equal((await p.evaluate(() => window.rideState())).active, false);
   await p.locator("#score").waitFor();
   assert.equal(await p.locator("#kidsHud").isVisible(), false);
+  assert.equal(await p.locator("#starBoost").isVisible(), false);
   await p.close();
   // Exercise the release file in a fresh context. No supporting assets may load.
   p = await browser.newPage({
@@ -215,6 +218,12 @@ return {id,rank,laps:splits.length,items,charged,elapsed,record:+localStorage.ge
   await p.waitForFunction(
     () => Number(document.getElementById("stars").textContent) > 0,
   );
+  await p.waitForFunction(
+    () =>
+      document.getElementById("starBoost").getAttribute("aria-valuenow") ===
+      "1",
+  );
+  assert.equal(await p.locator("#slots b").count(), 5);
   await setButton(1, false);
   await setButton(14, true);
   await p.locator("#kidTouch button:first-child.steering").waitFor();

@@ -110,10 +110,10 @@ export function quiet(reset = false) {
   volume.gain.setTargetAtTime(0, ctx.currentTime, 0.022);
 }
 
-export function starChime() {
-  if (!ctx || !sound) return;
-  beep(660, 0.18, 670, 0.06);
-  beep(988, 0.26, 998, 0.06, "sine", ctx.currentTime + 0.085);
+// One note for each star as it lands in the five-star boost meter.
+export function starChime(count) {
+  const pitch = [523, 659, 784, 988, 1175][count - 1];
+  beep(pitch, count === 5 ? 0.56 : 0.28, pitch * 1.03, 0.07);
 }
 
 export function victoryChime() {

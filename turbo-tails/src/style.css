@@ -12,6 +12,8 @@
 :root {
   --ink: #101933;
   --gold: #ffdb31;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   font-size: min(1vw, 1.65vh);
 }
 body {
@@ -21,11 +23,23 @@ body {
   font-family: "Russo One", sans-serif;
   overflow: hidden;
 }
+/* All game layers share one coordinate system, including pause and results. */
+#stage {
+  position: fixed;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  container: game / size;
+}
+#stage.rotated {
+  top: 50%;
+  left: 50%;
+}
 #view,
 #home,
 #hud,
 #modal {
-  position: fixed;
+  position: absolute;
   inset: 0;
 }
 canvas {
@@ -203,17 +217,17 @@ label {
   backdrop-filter: blur(6px);
 }
 section {
-  width: min(92vw, 460px);
-  max-height: 98vh;
+  width: min(92%, 460px);
+  max-height: 98%;
   overflow: auto;
   touch-action: pan-y;
   text-align: center;
   background: #11203e;
   border: 3px solid #ffffff66;
   border-radius: 24px;
-  padding: clamp(12px, 3vh, 32px);
+  padding: clamp(12px, 3cqh, 32px);
   box-shadow: 0 8px #071229;
-  font: 700 clamp(16px, 2.7vh, 22px) "Barlow Condensed";
+  font: 700 clamp(16px, 2.7cqh, 22px) "Barlow Condensed";
 }
 section * {
   touch-action: pan-y;
@@ -374,7 +388,7 @@ strong {
   label {
     font-size: 1.65rem;
   }
-  .tools {
+  body:not(.kidsRace) .tools {
     flex-direction: column;
   }
   #timer {
@@ -414,7 +428,7 @@ strong {
     bottom: 23%;
   }
 }
-@media (max-height: 510px) {
+@container game (max-height: 510px) {
   section {
     font-size: 15px;
   }
@@ -578,8 +592,8 @@ footer button:only-child:focus {
   align-items: center;
   gap: 1em;
   position: absolute;
-  top: max(2.4rem, env(safe-area-inset-top));
-  left: max(3%, env(safe-area-inset-left));
+  top: max(2.4rem, var(--safe-top));
+  left: max(3%, var(--safe-left));
   height: max(3.8rem, 40px);
 }
 #starCounter {
@@ -609,7 +623,7 @@ footer button:only-child:focus {
   }
 }
 #journey {
-  width: min(30vw, 340px);
+  width: min(18cqw, 320px);
   height: max(1.5rem, 16px);
   background: #101933e6;
   border: 2px solid #ffffffbc;
@@ -652,9 +666,9 @@ footer button:only-child:focus {
   background: transparent;
   align-items: flex-end;
   justify-content: flex-start;
-  padding: max(5vh, env(safe-area-inset-bottom))
-    max(4vw, env(safe-area-inset-left), env(safe-area-inset-right));
-  font-size: clamp(64px, min(22vh, 23vw), 134px);
+  padding: max(5cqh, var(--safe-bottom))
+    max(4cqw, var(--safe-left), var(--safe-right));
+  font-size: clamp(64px, min(22cqh, 23cqw), 134px);
   scale: 1;
 }
 #kidTouch button:last-child {
@@ -709,7 +723,7 @@ footer button:only-child:focus {
 }
 @keyframes shower {
   to {
-    transform: translate(25px, 115vh) rotate(630deg) rotateY(360deg);
+    transform: translate(25px, 115cqh) rotate(630deg) rotateY(360deg);
   }
 }
 .kidsRace footer button {
@@ -744,12 +758,6 @@ footer button:only-child:focus {
     font-size: 1.95rem;
     height: 5.1rem;
   }
-  .kidsRace #kidsHud {
-    top: max(3vh, env(safe-area-inset-top));
-  }
-  #journey {
-    width: 38vw;
-  }
 }
 @media (max-height: 510px) and (min-aspect-ratio: 1/1) {
   .left {
@@ -777,6 +785,8 @@ footer button:only-child:focus {
     font-size: 8.2rem;
     margin-bottom: 2.7rem;
   }
+}
+@container game (max-height: 510px) {
   .prize {
     width: 3.5em;
   }
@@ -799,7 +809,7 @@ footer button:only-child:focus {
     min-height: 44px;
   }
 }
-@media (max-height: 355px) {
+@container game (max-height: 355px) {
   .kidsRace section {
     padding: 7px 12px;
   }
@@ -813,8 +823,8 @@ footer button:only-child:focus {
 
 /* The title shows the setting. In a race, the wheel itself recenters it. */
 .tools {
-  top: max(2.4rem, env(safe-area-inset-top));
-  right: max(2.6rem, env(safe-area-inset-right));
+  top: max(2.4rem, var(--safe-top));
+  right: max(2.6rem, var(--safe-right));
   align-items: center;
 }
 #tilt {
@@ -873,8 +883,8 @@ footer button:only-child:focus {
   border-radius: 1em;
 }
 #centerWheel svg {
-  width: clamp(50px, 14vh, 114px);
-  height: clamp(50px, 14vh, 114px);
+  width: clamp(50px, 14cqh, 114px);
+  height: clamp(50px, 14cqh, 114px);
 }
 #centerWheel span {
   color: #76fff1;
@@ -896,7 +906,7 @@ footer button:only-child:focus {
   opacity: 0.56;
   pointer-events: none;
 }
-@media (max-height: 450px) {
+@container game (max-height: 450px) {
   #modal:has(#wheelPreview) section {
     padding: 8px;
   }
@@ -919,7 +929,7 @@ body:not(.kidsRace) #kidWheel {
 }
 #kidWheel {
   position: absolute;
-  bottom: max(1.7vh, env(safe-area-inset-bottom));
+  bottom: max(1.7cqh, var(--safe-bottom));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -930,7 +940,7 @@ body:not(.kidsRace) #kidWheel {
   border-radius: 1.7em;
   border: 2px solid #ffffffb0;
   box-shadow: 0 0.11em #0d163555;
-  font-size: clamp(19px, min(5.5vw, 3.6vh), 35px);
+  font-size: clamp(19px, min(5.5cqw, 3.6cqh), 35px);
 }
 #kidWheel b {
   color: #657798;
@@ -962,10 +972,135 @@ body:not(.kidsRace) #kidWheel {
   color: #7cfff0;
 }
 
-@media (max-height: 510px) and (min-aspect-ratio: 3/2) {
+@container game (max-height: 510px) and (min-aspect-ratio: 3/2) {
   #kidWheel:enabled {
-    bottom: max(4vh, env(safe-area-inset-bottom));
-    left: max(3vw, env(safe-area-inset-left));
+    bottom: max(4cqh, var(--safe-bottom));
+    left: max(3cqw, var(--safe-left));
     transform: none;
+  }
+}
+
+/* A five-star boost meter. The rolling lap score stays at the left. */
+#starBoost {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: max(2.4rem, var(--safe-top));
+  transform: translateX(-50%);
+  align-items: center;
+  gap: 0.26em;
+  padding: 0.23em 0.35em;
+  background: #0e1a36ed;
+  border: 2px solid #ffffff99;
+  border-radius: 2em;
+  box-shadow: 0 0.1em #10193366;
+  font-size: clamp(17px, 2.5cqw, 38px);
+  text-shadow: none;
+}
+.kidsRace #starBoost {
+  display: flex;
+}
+#slots {
+  display: flex;
+  gap: 0.065em;
+}
+#slots b,
+#starBoost > b {
+  position: relative;
+  width: 1em;
+  height: 1em;
+}
+#slots svg,
+#starBoost > b svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#slots svg:first-child path:first-child {
+  fill: #253959;
+  stroke: #718aa9;
+}
+#slots svg:first-child path:last-child {
+  display: none;
+}
+#slots .incoming path:first-child {
+  fill: #4effe5;
+  stroke: #008e9d;
+}
+#slots .incoming path:last-child {
+  fill: white;
+}
+#starBoost > b {
+  color: #6ff6ee;
+  border-left: 2px solid #718aa9;
+}
+#starBoost > b svg {
+  left: 0.09em;
+}
+#starBoost.turbo {
+  background: #10485d;
+  border-color: var(--gold);
+  box-shadow: 0 0 0.58em #faff76;
+}
+#starBoost.turbo > b {
+  color: var(--gold);
+}
+#starSum {
+  position: absolute;
+  top: calc(100% + 0.16em);
+  left: 50%;
+  transform: translateX(-50%) skewX(-8deg);
+  background: #111c39ed;
+  color: var(--gold);
+  border: 0.065em solid #fff8;
+  border-radius: 0.5em;
+  padding: 0.11em 0.48em;
+  min-width: 2em;
+  font-style: normal;
+  line-height: 1.13;
+  white-space: nowrap;
+  text-align: center;
+  box-shadow: 0 0.12em #08164077;
+}
+#starSum span:last-child {
+  color: #65ffeb;
+  margin-left: 0.13em;
+}
+#starSum span:empty {
+  display: none;
+}
+#starSum.joined {
+  background: linear-gradient(#ffed57, #ffbf10);
+  border-color: var(--ink);
+  color: var(--ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #starSum.joined {
+    animation: boost-total 0.36s ease-out;
+  }
+  @keyframes boost-total {
+    40% {
+      transform: translateX(-50%) skewX(-8deg) scale(1.18);
+    }
+  }
+}
+@container game (max-width:740px) {
+  .kidsRace #kidsHud {
+    gap: 0.6em;
+  }
+  #journey {
+    width: 14cqw;
+  }
+}
+@container game (max-width:565px) {
+  .kidsRace #kidsHud {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.6em;
+  }
+  #journey {
+    width: 17cqw;
+    margin-left: 0.35em;
   }
 }

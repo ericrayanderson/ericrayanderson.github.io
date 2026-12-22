@@ -10,19 +10,36 @@ const friends = [
   { side: -1, lead: 27, passAt: 0.85 },
 ];
 
+// The center path alone demonstrates 1+1, 2+2, 4+1, 2+1 and 3+2.
+// A child who steers can choose a different group or catch a bonus star.
+const centerGroups = [1, 1, 2, 1, 2, 1, 2];
+export const starGoal = 5;
+export const turboDuration = 1.9;
+
 function makeStarRows(length) {
   const rows = [];
-  let side = -1;
+  let side = -1,
+    index = 0;
   for (let d = 25; d < length - 16; d += 82) {
-    // Every path through the main row earns a star. Between rows, steering
-    // toward the extra star gives the player a goal they can try for.
-    rows.push({ d, lanes: [-steerLimit, 0, steerLimit] });
+    const middle = centerGroups[index++ % centerGroups.length];
+    const outer = 3 - middle;
+    rows.push({
+      d,
+      lanes: [-steerLimit, 0, steerLimit],
+      groups: [outer, middle, outer],
+    });
     if (d + 41 < length - 16) {
-      rows.push({ d: d + 41, lanes: [side * steerLimit] });
+      rows.push({ d: d + 41, lanes: [side * steerLimit], groups: [1] });
       side *= -1;
     }
   }
   return rows;
+}
+
+// The road display and collision code use the same count. With one slot
+// left the next group is a single, so a pickup never spills into a new set.
+export function groupSize(stars, row, lane) {
+  return Math.min(row.groups[lane], starGoal - (stars % starGoal));
 }
 
 export function startKidsRace(world, cars) {
@@ -38,6 +55,7 @@ export function startKidsRace(world, cars) {
   }
   return {
     stars: 0,
+    pickup: null,
     steer: 0,
     hopDelay: 0,
     rows: makeStarRows(world.length),
@@ -56,6 +74,7 @@ export function driveKidsRace(ride, world, cars, steer, gas, dt) {
   me.boost = Math.max(0, me.boost - dt);
   me.air = Math.max(0, me.air - dt);
   ride.bonusTime = Math.max(0, ride.bonusTime - dt);
+  if (ride.pickup) ride.pickup.age += dt;
   ride.hopDelay = Math.max(0, ride.hopDelay - dt);
   ride.steer = steer;
   // The kart follows the road's centerline. Steering asks for a position
@@ -85,10 +104,15 @@ export function driveKidsRace(ride, world, cars, steer, gas, dt) {
 
   const row = ride.rows[ride.next];
   if (row && me.d >= row.d - 1) {
-    if (row.lanes.some((x) => Math.abs(me.x - x) <= 2.25)) {
-      ride.stars++;
+    const lane = row.lanes.length === 1 ? 0 : Math.round(1 + me.x / steerLimit);
+    if (Math.abs(me.x - row.lanes[lane]) <= 2.25) {
+      const before = ride.stars % starGoal;
+      const add = groupSize(ride.stars, row, lane);
+      const total = before + add;
+      ride.stars += add;
+      ride.pickup = { before, add, total, age: 0 };
       ride.bonusTime = 0.65;
-      me.boost = 1.05;
+      me.boost = Math.max(me.boost, total === starGoal ? turboDuration : 1.05);
     }
     ride.next++;
   }
@@ -96,7 +120,7 @@ export function driveKidsRace(ride, world, cars, steer, gas, dt) {
   if (pad && me.d >= pad.d - 1.8) {
     if (Math.abs(me.x - pad.x) <= 2.85) {
       me.air = 0.65;
-      me.boost = 1.2;
+      me.boost = Math.max(me.boost, 1.2);
     }
     ride.nextPad++;
   }
@@ -144,24 +168,46 @@ export function drawStars(world, ride, me, time) {
     world.starCourse = new T.Group();
     world.root.add(world.starCourse);
     world.starObjects = ride.rows.flatMap((row, index) =>
-      row.lanes.map((x) => {
+      row.lanes.map((x, lane) => {
         const { p, y } = world.at(row.d, x);
-        const star = model.clone();
+        const star = new T.Group();
         star.position.copy(p);
+        const first = model.clone(),
+          second = model.clone();
+        star.add(first, second);
         world.starCourse.add(star);
-        return { star, y, row, index, x };
+        return { star, first, second, y, row, index, lane, x };
       }),
     );
   }
   world.starCourse.visible = true;
-  for (const { star, y, row, index, x } of world.starObjects) {
+  for (const {
+    star,
+    first,
+    second,
+    y,
+    row,
+    index,
+    lane,
+    x,
+  } of world.starObjects) {
     const distance = row.d - me.d;
     star.visible = index >= ride.next && distance < 110;
     if (!star.visible) continue;
+    const pair = groupSize(ride.stars, row, lane) === 2;
     const phase = time * 3 + x + row.d;
-    star.rotation.y = y + 0.45 * Math.sin(phase);
-    star.rotation.z = 0.14 * Math.sin(phase * 0.7);
-    star.position.y = 1.36 + 0.15 * Math.sin(phase);
-    star.scale.setScalar(1 + 0.06 * Math.sin(phase));
+    star.rotation.y = y;
+    star.position.y = 1.43 + 0.15 * Math.sin(phase);
+    first.position.x = pair ? -0.76 : 0;
+    first.rotation.y = 0.38 * Math.sin(phase);
+    first.rotation.z = 0.13 * Math.sin(phase * 0.7);
+    first.scale.setScalar((pair ? 0.72 : 1) * (1 + 0.05 * Math.sin(phase)));
+    second.visible = pair;
+    if (pair) {
+      second.position.x = 0.76;
+      second.rotation.y = -first.rotation.y;
+      second.rotation.z = -first.rotation.z;
+      second.scale.copy(first.scale);
+    }
   }
 }

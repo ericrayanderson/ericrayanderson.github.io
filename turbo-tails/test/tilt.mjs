@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
 import {
+  mockOrientation,
+  checkHardTurns,
+  checkTurnedTouch,
+} from "./landscape.mjs";
+import {
   orientationRoll,
   motionRoll,
   turning,
@@ -116,6 +121,7 @@ export async function checkTilt(browser, url) {
   });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(mockOrientation);
   await page.addInitScript(() => {
     window.permission = "granted";
     window.requests = [];
@@ -175,6 +181,7 @@ export async function checkTilt(browser, url) {
   assert(left.x < -3 && left.v > right.v);
   const balanced = await page.evaluate(() => drive(0));
   assert(Math.abs(balanced.x) < 0.6);
+  await checkHardTurns(page);
   const lap = await page.evaluate(() => completeLap());
   assert.equal(lap.mode, "finish");
   assert.equal(lap.progress, 1);
@@ -191,7 +198,12 @@ export async function checkTilt(browser, url) {
   await page.tap("#pause");
   await page.getByText("Main menu").tap();
   assert.equal(await page.evaluate(() => sensor.enabled), false);
-  await page.evaluate(() => (window.permission = "denied"));
+  assert.deepEqual(await page.evaluate(() => lockRequests), ["landscape"]);
+  assert.equal(await page.evaluate(() => unlocks), 0);
+  await page.evaluate(() => {
+    window.permission = "denied";
+    window.nativeLock = true;
+  });
   await page.tap("#kids");
   await page.locator("#kidTouch").waitFor();
   assert.equal(await page.locator("#kidWheel").isVisible(), false);
@@ -199,6 +211,8 @@ export async function checkTilt(browser, url) {
   assert.deepEqual(await page.evaluate(() => requests), [true, true]);
   await page.tap("#pause");
   await page.getByText("Main menu").tap();
+  assert.equal(await page.evaluate(() => unlocks), 1);
+  await page.evaluate(() => (window.nativeLock = false));
   await page.tap("#kids");
   await page.locator("#kidTouch").waitFor();
   assert.equal(
@@ -206,6 +220,7 @@ export async function checkTilt(browser, url) {
     2,
     "Do not repeatedly ask after denial",
   );
+  await checkTurnedTouch(page);
   await page.close();
   assert.deepEqual(errors, []);
   console.log(
