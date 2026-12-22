@@ -109,3 +109,23 @@ export function quiet(reset = false) {
   timer = null;
   volume.gain.setTargetAtTime(0, ctx.currentTime, 0.022);
 }
+
+export function starChime() {
+  if (!ctx || !sound) return;
+  beep(660, 0.18, 670, 0.06);
+  beep(988, 0.26, 998, 0.06, "sine", ctx.currentTime + 0.085);
+}
+
+export function victoryChime() {
+  if (!ctx || !sound) return;
+  [523, 659, 784, 1046].forEach((note, i) =>
+    beep(
+      note,
+      i === 3 ? 0.86 : 0.36,
+      note,
+      0.08,
+      "sine",
+      ctx.currentTime + 0.145 * i,
+    ),
+  );
+}

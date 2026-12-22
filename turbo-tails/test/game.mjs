@@ -4,9 +4,11 @@ import { existsSync } from "node:fs";
 import { createServer } from "vite";
 import { makeWorld } from "../src/world.js";
 import { Scene } from "three";
+import { checkKidsTrack } from "./kids.mjs";
 
 for (let id = 0; id < 3; id++) {
   const track = makeWorld(new Scene(), id);
+  checkKidsTrack(track);
   assert(track.at(0).p.distanceTo(track.at(track.length).p) < 0.001);
   for (let i = 0; i < track.length; i++) {
     assert(
@@ -40,6 +42,12 @@ try {
       body:
         (await res.text()) +
         `
+window.finishKidsRide=()=>{
+  count=0;mode="race";
+  for(let n=0;n<5500 && mode==="race";n++) step(0.01)
+  return {mode,stars:ride.stars,progress:ride.progress,bump:me.bump,v:me.v}
+}
+window.rideState=()=>({mode,active:!!ride,stars:ride?.stars,heading:me.x,hop:me.air,visibleFriends:cars.slice(1).filter(c=>c.g.visible).length})
 window.verifyItems=()=>{
 start();mode='race';count=0
 held='Shield';use()
@@ -89,6 +97,41 @@ return {id,rank,laps:splits.length,items,charged,elapsed,record:+localStorage.ge
     assert.equal(slow.record, run.record);
     assert.equal(slow.laps, 3);
   }
+  // A child can hold the brake and a wrong direction for the entire ride.
+  // No kids run can replace a personal best in the classic race.
+  const records = await p.evaluate(() =>
+    [0, 1, 2].map((id) => localStorage.getItem("turbo-tails-" + id)),
+  );
+  await p.getByText("Main menu").click();
+  await p.keyboard.press("k");
+  await p.keyboard.down("ArrowLeft");
+  await p.keyboard.down("ArrowDown");
+  const finish = await p.evaluate(() => window.finishKidsRide());
+  assert.equal(finish.mode, "finish");
+  assert.equal(finish.progress, 1);
+  assert(finish.stars > 0 && finish.v > 0 && finish.bump === 0);
+  await p.getByText("You did it!").waitFor();
+  await p.keyboard.up("ArrowLeft");
+  await p.keyboard.up("ArrowDown");
+  await p.getByText("Play again").click();
+  const replay = await p.evaluate(() => window.rideState());
+  assert(replay.active && replay.stars === 0 && replay.visibleFriends === 3);
+  await p.evaluate(() => window.finishKidsRide());
+  await p.getByText("Next track").click();
+  assert.equal(await p.locator("#track").textContent(), "Coral Coast");
+  assert((await p.evaluate(() => window.rideState())).active);
+  await p.evaluate(() => window.finishKidsRide());
+  assert.deepEqual(
+    await p.evaluate(() =>
+      [0, 1, 2].map((id) => localStorage.getItem("turbo-tails-" + id)),
+    ),
+    records,
+  );
+  await p.getByText("Main menu").click();
+  await p.click("#start");
+  assert.equal((await p.evaluate(() => window.rideState())).active, false);
+  await p.locator("#score").waitFor();
+  assert.equal(await p.locator("#kidsHud").isVisible(), false);
   await p.close();
   // Exercise the release file in a fresh context. No supporting assets may load.
   p = await browser.newPage({
@@ -150,6 +193,66 @@ return {id,rank,laps:splits.length,items,charged,elapsed,record:+localStorage.ge
   await p.keyboard.press("ArrowLeft");
   assert.equal(await p.locator("#track").innerText(), "Moonlit Bay");
   await p.keyboard.press("KeyM");
+  // The D-pad can select and launch the assisted mode. Simulate the brake
+  // being held and check that touch dragging also works during this ride.
+  const setButton = (index, pressed) =>
+    p.evaluate(
+      ([i, v]) => {
+        window.buttons[i].pressed = v;
+      },
+      [index, pressed],
+    );
+  await setButton(13, true);
+  await p.waitForFunction(() =>
+    document.getElementById("kids").classList.contains("gold"),
+  );
+  await setButton(13, false);
+  await setButton(1, true);
+  await p.locator("#kidTouch").waitFor();
+  assert.equal(await p.locator("#timer").isVisible(), false);
+  assert.equal(await p.locator("#touch").isVisible(), false);
+  await p.waitForFunction(
+    () => Number(document.getElementById("stars").textContent) > 0,
+  );
+  await setButton(1, false);
+  await setButton(14, true);
+  await p.locator("#kidTouch button:first-child.steering").waitFor();
+  await setButton(14, false);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: 125, y: 270 }],
+  });
+  await p.locator("#kidTouch button:first-child.steering").waitFor();
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: 700, y: 270 }],
+  });
+  await p.locator("#kidTouch button:last-child.steering").waitFor();
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await p.locator("#kidTouch button.steering").waitFor({ state: "hidden" });
+  await p.tap("#pause");
+  await p.getByText("Restart").tap();
+  assert(await p.locator("#kidTouch").isVisible());
+  await p.tap("#pause");
+  await p.getByText("Main menu").tap();
+  await p.reload();
+  await p.locator("#view canvas").waitFor();
+  assert.equal(await p.locator(".left button.gold").getAttribute("id"), "kids");
+  await p.goto(url + "?mode=classic");
+  await p.locator("#view canvas").waitFor();
+  assert.equal(
+    await p.locator(".left button.gold").getAttribute("id"),
+    "start",
+  );
+  await p.evaluate(() => localStorage.setItem("turbo-tails-mode", "classic"));
+  await p.goto(url + "?mode=kids");
+  await p.locator("#view canvas").waitFor();
+  assert.equal(await p.locator(".left button.gold").getAttribute("id"), "kids");
+  await p.getByRole("button", { name: "Kids Mode" }).tap();
+  await p.locator("#kidTouch").waitFor();
   assert.deepEqual(errors, []);
   console.log("Release controls and offline assets passed");
 } finally {

@@ -17,6 +17,7 @@ export function readPad() {
     right: pressed[15],
     up: pressed[12],
     down: pressed[13],
+    face: pressed.slice(0, 4).some(Boolean),
     ok: pressed[0],
     cancel: pressed[1],
     start: pressed[9],

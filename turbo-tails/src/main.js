@@ -1,11 +1,25 @@
 import { readPad } from "./gamepad.js";
-import { audio, beep, engine, quiet, toggle, sound } from "./sound.js";
+import { startKidsRace, driveKidsRace, drawStars } from "./kids.js";
+import {
+  audio,
+  beep,
+  engine,
+  quiet,
+  toggle,
+  sound,
+  starChime,
+  victoryChime,
+} from "./sound.js";
 import "./style.css";
 import * as T from "three";
 import { group, V, ball, box, kart, paints } from "./art";
 import { makeWorld, tracks } from "./world";
 const $ = (id) => document.getElementById(id);
 const icons = {
+  star: '<path fill="#ffda22" stroke="#b65e09" stroke-width="1.25" d="m12 1 3.25 6.95 7.55 1.1-5.5 5.27 1.31 7.55L12 18.25l-6.61 3.62 1.31-7.55-5.5-5.27 7.55-1.1z"/><path fill="#fff798" stroke="none" d="m12 3.3 2.65 5.8 6.1.78-7.36 1.53L12 15l-1.25-3.59-7.5-1.53 6.1-.78Z"/>',
+  flag: '<path d="M4 22V3h16v12H4" stroke="white" fill="white"/><path fill="#121d3d" stroke="none" d="M4 3h4v4H4zm8 0h4v4h-4zM8 7h4v4H8zm8 0h4v4h-4zM4 11h4v4H4zm8 0h4v4h-4z"/>',
+  replay: '<path d="M4 10a8.4 8.4 0 1 1 1 7M4 4v6h6" stroke-width="3"/>',
+  home: '<path d="M2 11l10-8 10 8M5 9v12h5v-7h4v7h5V9"/>',
   left: '<path d="M16 4L8 12l8 8" stroke-width="4"/>',
   right: '<path d="M8 4l8 8-8 8" stroke-width="4"/>',
   Turbo: '<path d="M3 5l7 7-7 7M13 5l7 7-7 7" stroke-width="3.5"/>',
@@ -54,6 +68,26 @@ let world,
   course = 0,
   mode = "home",
   time = 0;
+// A bookmarked Kids Mode link takes precedence over the last race on this device.
+function preferredRace() {
+  const chosen = new URLSearchParams(location.search).get("mode");
+  if (chosen === "kids" || chosen === "classic") return chosen === "kids";
+  try {
+    return localStorage.getItem("turbo-tails-mode") === "kids";
+  } catch {
+    return false;
+  }
+}
+const kidsFirst = preferredRace();
+let kidsSelected = kidsFirst,
+  ride = null;
+if (kidsFirst) $("start").before($("kids"));
+function selectRace(kids) {
+  kidsSelected = kids;
+  $("kids").classList.toggle("gold", kids);
+  $("start").classList.toggle("gold", !kids);
+}
+selectRace(kidsFirst);
 function load(id) {
   course = (id + tracks.length) % tracks.length;
   if (world) {
@@ -145,7 +179,7 @@ function title() {
   let portrait = camera.aspect <= 1;
   camera.fov = portrait ? 58 : 42;
   let dist = portrait
-    ? Math.max(6.1, 4.25 / camera.aspect)
+    ? Math.max(7.45, 4.25 / camera.aspect)
     : Math.max(6.2, 8.3 / camera.aspect);
   camera.position.set(0, 1.32 + 0.12 * dist, dist);
   camera.lookAt(0, 1.32, 0);
@@ -171,10 +205,13 @@ function handlePad() {
   let connected = pad.connected;
   pad = readPad();
   if (!pad.connected) {
-    if (connected && mode === "race") pause();
+    if (connected && (mode === "race" || mode === "count")) pause();
     return;
   }
   if (!$("modal").hidden) {
+    // Let the child see their prize even if they are tapping the hop button.
+    if (ride && mode === "finish" && performance.now() < ride.showPrizeUntil)
+      return;
     let buttons = Array.from(document.querySelectorAll("footer button"));
     if (pad.down || pad.up) {
       let index = buttons.indexOf(document.activeElement);
@@ -182,16 +219,20 @@ function handlePad() {
         (index + (pad.down ? 1 : -1) + buttons.length) % buttons.length
       ].focus();
     }
-    if (pad.ok) document.activeElement.click();
-    else if (pad.cancel || pad.start) {
+    if (pad.ok || (ride && mode === "finish" && (pad.start || pad.cancel))) {
+      const active = document.activeElement;
+      (buttons.includes(active) ? active : buttons[0]).click();
+    } else if (pad.cancel || pad.start) {
       if (mode === "paused") pause();
       else if (mode === "home") closeDialog();
     }
   } else if (mode === "home") {
     if (pad.left || pad.right) load(course + (pad.right ? 1 : -1));
-    if (pad.ok || pad.start) start();
+    if (pad.ok || pad.start || (kidsSelected && pad.face)) start();
+    else if (pad.up || pad.down) selectRace(pad.up ? kidsFirst : !kidsFirst);
     else if (pad.item) $("help").click();
   } else if (pad.start) pause();
+  else if (ride && pad.face) hop();
   else if (pad.item) use();
 }
 function frame(now) {
@@ -258,6 +299,9 @@ $("full").onclick = async () => {
 };
 if (!document.fullscreenEnabled) $("full").hidden = true;
 function closeDialog() {
+  $("modal")
+    .querySelectorAll(".confetti")
+    .forEach((piece) => piece.remove());
   $("modal").hidden = true;
   $("home").inert = false;
   $("hud").inert = false;
@@ -273,9 +317,10 @@ function dialog(title, body, actions) {
   document.querySelector(".tools").inert = true;
   let foot = document.querySelector("footer");
   foot.replaceChildren();
-  actions.forEach(([text, fn], i) => {
+  actions.forEach(([text, fn, symbol], i) => {
     let b = document.createElement("button");
     b.textContent = text;
+    if (symbol) b.insertAdjacentHTML("afterbegin", icon(symbol));
     if (!i) b.className = "gold";
     b.onclick = () => {
       closeDialog();
@@ -304,7 +349,16 @@ $("help").onclick = () => {
     controls += row("Gamepad", "Stick · A gas · B brake · RB drift · X item");
   dialog(
     "Controls",
-    controls +
+    '<p class="kidsInfo">' +
+      icon("star") +
+      " Kids Mode · 1 lap</p><p>" +
+      (pad.connected
+        ? "Use the D-pad to highlight the star. Press Start to play. Steer with the stick. Any face button makes the kart hop."
+        : touch
+          ? "Tap Kids Mode. Hold either arrow for extra stars. Tap your kart to hop."
+          : "Press K to play. Steer with the arrows for extra stars. Press Space to hop.") +
+      " The kart drives itself all the way to the finish.</p><p>Classic Race · 3 laps</p>" +
+      controls +
       "<p>Release " +
       (touch ? "Drift" : "Shift") +
       " when the bar turns blue for a boost. Hit orange pads to jump.</p><p>Lightning cubes give you Turbo, Pulse or Shield. Pulse slows nearby rivals. Shield protects against bumps and rough ground.</p>" +
@@ -316,6 +370,9 @@ function home() {
   mode = "home";
   quality = 1;
   resize();
+  ride = null;
+  document.body.classList.remove("kidsRace");
+  if (world.starCourse) world.starCourse.visible = false;
   $("home").hidden = false;
   $("hud").hidden = true;
   $("pause").hidden = true;
@@ -336,13 +393,20 @@ function pause() {
   }
   if (!["race", "count"].includes(mode)) return;
   keys = {};
+  fingers.clear();
   mode = "paused";
   quiet();
-  dialog("Paused", world.name + " • " + clock(elapsed), [
-    ["Resume", pause],
-    ["Restart", start],
-    ["Main menu", home],
-  ]);
+  dialog(
+    "Paused",
+    ride
+      ? icon("star") + " Kids Mode · " + world.name
+      : world.name + " • " + clock(elapsed),
+    [
+      ["Resume", pause, ride && "play"],
+      ["Restart", start, ride && "replay"],
+      ["Main menu", home, ride && "home"],
+    ],
+  );
 }
 $("pause").onclick = pause;
 onblur = () => {
@@ -369,6 +433,7 @@ function start() {
   charge = 0;
   flashTime = 0;
   keys = {};
+  fingers.clear();
   $("home").hidden = true;
   $("hud").hidden = false;
   $("pause").hidden = false;
@@ -391,13 +456,39 @@ function start() {
     car.head.rotation.set(0, 0, 0);
     car.head.position.y = 1.87;
   });
-  for (let o of world.items) o.ready = 0;
+  ride = kidsSelected ? startKidsRace(world, cars) : null;
+  try {
+    localStorage.setItem("turbo-tails-mode", ride ? "kids" : "classic");
+  } catch {}
+  document.body.classList.toggle("kidsRace", !!ride);
+  if (world.starCourse) world.starCourse.visible = false;
+  if (ride) {
+    $("stars").textContent = "0";
+    $("starCounter").classList.remove("collected");
+  }
+  for (let o of world.items) {
+    o.ready = 0;
+    o.g.visible = !ride;
+  }
   beep(440);
 }
-$("start").onclick = start;
+$("start").onclick = () => {
+  selectRace(false);
+  start();
+};
+$("kids").onclick = () => {
+  selectRace(true);
+  start();
+};
 function alertText(text, t = 0.8) {
   flash = text;
   flashTime = t;
+}
+function hop() {
+  if (!ride || mode !== "race" || me.air || ride.hopDelay > 0) return;
+  me.air = 0.65;
+  ride.hopDelay = 0.95;
+  beep(350, 0.22, 730, 0.04);
 }
 function use() {
   if (!held || mode !== "race") return;
@@ -433,19 +524,65 @@ onkeydown = (e) => {
   }
   if (!$("modal").hidden) return;
   if (mode === "home") {
-    if (e.code === "Enter" && document.activeElement === document.body) start();
+    if (!e.repeat && e.code === "KeyK") $("kids").click();
+    if (!e.repeat && (e.code === "ArrowDown" || e.code === "ArrowUp")) {
+      e.preventDefault();
+      selectRace(e.code === "ArrowUp" ? kidsFirst : !kidsFirst);
+      $(kidsSelected ? "kids" : "start").focus({ preventScroll: true });
+    }
+    if (
+      !e.repeat &&
+      e.code === "Enter" &&
+      document.activeElement === document.body
+    )
+      start();
     if (!e.repeat && (e.code === "ArrowLeft" || e.code === "ArrowRight"))
       load(course + (e.code === "ArrowLeft" ? -1 : 1));
     return;
   }
   if (e.code === "Space") {
     e.preventDefault();
-    if (!e.repeat) use();
+    if (!e.repeat) {
+      if (ride) hop();
+      else use();
+    }
   }
   keys[e.code] = true;
 };
 onkeyup = (e) => (keys[e.code] = false);
-for (let el of document.querySelectorAll("[data-key]")) {
+// Kids can press anywhere on their side of the screen and slide across
+// without lifting. If both thumbs are down, the kart recenters.
+const fingers = new Map();
+const touchZone = $("kidTouch");
+function hopWidth() {
+  return camera.aspect <= 1 ? 0.2 : 0.12;
+}
+function touchDirection(e) {
+  return e.clientX < innerWidth / 2 ? -1 : 1;
+}
+touchZone.onpointerdown = (e) => {
+  if (!ride) return;
+  const overKart =
+    Math.abs(e.clientX / innerWidth - 0.5) < hopWidth() &&
+    Math.abs(e.clientY / innerHeight - 0.64) < 0.2;
+  if (overKart) hop();
+  touchZone.setPointerCapture(e.pointerId);
+  fingers.set(e.pointerId, overKart ? 0 : touchDirection(e));
+};
+touchZone.onpointermove = (e) => {
+  if (!fingers.has(e.pointerId)) return;
+  if (
+    !fingers.get(e.pointerId) &&
+    Math.abs(e.clientX / innerWidth - 0.5) < hopWidth()
+  )
+    return;
+  fingers.set(e.pointerId, touchDirection(e));
+};
+touchZone.onlostpointercapture =
+  touchZone.onpointerup =
+  touchZone.onpointercancel =
+    (e) => fingers.delete(e.pointerId);
+for (let el of document.querySelectorAll("#touch [data-key]")) {
   el.onpointerdown = (e) => {
     el.setPointerCapture(e.pointerId);
     keys[el.dataset.key] = true;
@@ -468,6 +605,32 @@ function finish() {
   mode = "finish";
   $("pause").hidden = true;
   quiet();
+  if (ride) {
+    ride.showPrizeUntil = performance.now() + 1000;
+    victoryChime();
+    dialog(
+      "You did it!",
+      '<span class="prize">' +
+        icon("star") +
+        '</span><p class="starTotal">' +
+        ride.stars +
+        " stars!</p>",
+      [
+        ["Play again", start, "replay"],
+        [
+          "Next track",
+          () => {
+            load(course + 1);
+            start();
+          },
+          "right",
+        ],
+        ["Main menu", home, "home"],
+      ],
+    );
+    celebrate();
+    return;
+  }
   let record = 0;
   try {
     let k = "turbo-tails-" + course;
@@ -499,6 +662,22 @@ function finish() {
     ],
   );
 }
+function celebrate() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const colors = ["#ffdf2d", "#20f5da", "#ff657e", "#b590ff", "#8ee8ff"];
+  for (let i = 0; i < 48; i++) {
+    const piece = document.createElement("span");
+    piece.className = "confetti";
+    piece.style.backgroundColor = colors[i % colors.length];
+    piece.style.left = ((i * 37) % 100) + "%";
+    piece.style.animationDelay = (i % 9) * 0.08 + "s";
+    piece.style.animationDuration = 1.4 + (i % 7) * 0.15 + "s";
+    piece.addEventListener("animationend", () => piece.remove(), {
+      once: true,
+    });
+    $("modal").append(piece);
+  }
+}
 let drift = 0,
   waveTime = 0;
 // d is longitudinal distance across all laps. x is the lateral offset in meters.
@@ -509,9 +688,30 @@ function step(dt) {
   let steer =
     Number(!!(keys.ArrowRight || keys.KeyD)) -
     Number(!!(keys.ArrowLeft || keys.KeyA));
-  steer = steer || pad.steer || 0;
+  if (ride && fingers.size) {
+    let left = false,
+      right = false;
+    for (const side of fingers.values()) {
+      left ||= side < 0;
+      right ||= side > 0;
+    }
+    steer = Number(right) - Number(left);
+  } else steer = steer || pad.steer || 0;
   let gas = pad.gas || keys.ArrowUp || keys.KeyW || keys.TouchDrift,
     brake = pad.brake || keys.ArrowDown || keys.KeyS;
+  if (ride) {
+    const before = ride.stars,
+      wasAirborne = me.air > 0;
+    driveKidsRace(ride, world, cars, steer, gas, dt);
+    if (ride.stars !== before) {
+      starChime();
+      $("stars").textContent = ride.stars;
+      $("starCounter").classList.add("collected");
+    }
+    if (!wasAirborne && me.air) beep(300, 0.3, 700, 0.055);
+    if (ride.progress >= 1) finish();
+    return;
+  }
   let drifting =
     keys.ShiftLeft || keys.ShiftRight || keys.TouchDrift || pad.drift;
   let sliding = drifting && me.v > 15 && Math.abs(steer) > 0.18;
@@ -708,6 +908,7 @@ function race(dt) {
     for (let i = 0; i < n && mode === "race"; i++) step(dt / n);
   }
   for (let c of cars) {
+    if (ride && !c.g.visible) continue;
     let { p, y } = world.at(c.d, c.x);
     c.g.visible = c === me || !c.finish;
     c.g.position.copy(p);
@@ -733,7 +934,8 @@ function race(dt) {
   let look = world.at(me.d + 7, me.x * 0.69).p;
   look.y = portrait ? 1.1 : 0.65;
   camera.lookAt(look);
-  camera.fov = (portrait ? 68 : 55) + me.v * 0.115 + (me.boost ? 5 : 0);
+  camera.fov =
+    (portrait ? 68 : 55) + me.v * 0.115 + (!ride && me.boost ? 5 : 0);
   camera.updateProjectionMatrix();
   shield.visible = me.guard > 0;
   shield.position.copy(p);
@@ -753,8 +955,28 @@ function race(dt) {
     me.g.localToWorld(s.position);
     s.rotation.y = me.g.rotation.y;
     s.material.color.set(
-      me.boost || charge >= 1 ? (i % 3 ? 0x19eeff : 0xffffff) : 0xffb317,
+      ride
+        ? i % 3
+          ? 0xffd427
+          : 0xffffbe
+        : me.boost || charge >= 1
+          ? i % 3
+            ? 0x19eeff
+            : 0xffffff
+          : 0xffb317,
     );
+  }
+  if (mode !== "finish") engine(me.v, course, mode === "race");
+  $("notice").textContent =
+    count > 0 ? Math.ceil(count) : flashTime > 0 ? flash : "";
+  if (ride) {
+    drawStars(world, ride, me, time);
+    touchZone.firstElementChild.classList.toggle("steering", ride.steer < -0.1);
+    touchZone.lastElementChild.classList.toggle("steering", ride.steer > 0.1);
+    $("journey").setAttribute("aria-valuenow", Math.round(ride.progress * 100));
+    $("distance").style.width = ride.progress * 100 + "%";
+    if (!ride.bonusTime) $("starCounter").classList.remove("collected");
+    return;
   }
   for (let o of world.items) {
     o.g.visible =
@@ -763,14 +985,11 @@ function race(dt) {
     o.g.rotation.y = time * 1.5;
     o.g.position.y = 1.12 + Math.sin(time * 3) * 0.15;
   }
-  if (mode !== "finish") engine(me.v, course, mode === "race");
   $("place").textContent = ordinal(rank);
   $("lap").textContent = clamp(1 + Math.floor(me.d / world.length), 1, 3);
   $("speed").innerHTML =
     "<strong>" + Math.round(Math.abs(me.v) * 3.6) + "</strong> KM/H";
   $("timer").textContent = clock(elapsed);
-  $("notice").textContent =
-    count > 0 ? Math.ceil(count) : flashTime > 0 ? flash : "";
   let item = held || (me.guard ? "Shield" : "");
   let label = held || (me.guard ? Math.ceil(me.guard) + "s" : "");
   if ($("item").dataset.label !== label) {

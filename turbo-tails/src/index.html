@@ -8,7 +8,7 @@
     />
     <meta
       name="description"
-      content="Race five rivals on three tracks, from sunny Coral Coast to Moonlit Bay. Drift, jump and collect power-ups in this free 3D kart game."
+      content="Race five rivals on three tracks, from sunny Coral Coast to Moonlit Bay. Drift and jump in a classic race or collect stars with assisted steering in Kids Mode."
     />
     <meta name="theme-color" content="#101933" />
     <meta property="og:title" content="Turbo Tails • Kart Racing" />
@@ -42,7 +42,11 @@
           <small><i></i>KART RACING<i></i></small>
         </div>
         <button class="gold" id="start">
-          <b data-icon="play"></b>Start Race
+          <b data-icon="play"></b>Classic Race
+        </button>
+        <button id="kids" aria-label="Kids Mode" aria-describedby="kidsNote">
+          <b data-icon="star"></b>
+          <span>Kids Mode<small id="kidsNote">1 lap · Just steer</small></span>
         </button>
         <button id="help"><b data-icon="pad"></b>Controls</button>
       </div>
@@ -59,6 +63,22 @@
       ><button id="pause" hidden aria-label="Pause" data-icon="pause"></button>
     </div>
     <div id="hud" hidden>
+      <div id="kidsHud">
+        <div id="starCounter">
+          <b data-icon="star"></b><span id="stars">0</span>
+        </div>
+        <div
+          id="journey"
+          role="progressbar"
+          aria-label="Trip to the finish"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+        >
+          <div id="distance"></div>
+          <b data-icon="flag"></b>
+        </div>
+      </div>
       <div id="score">
         <strong id="place"></strong> / 6
         <div>LAP <span id="lap"></span> / 3</div>
@@ -69,6 +89,14 @@
       <canvas id="map" width="350" height="240"></canvas>
       <button id="item" aria-label="Use pickup"></button>
       <div id="notice"></div>
+      <div id="kidTouch">
+        <button data-key="ArrowLeft" aria-label="Steer left">
+          <b data-icon="left"></b>
+        </button>
+        <button data-key="ArrowRight" aria-label="Steer right">
+          <b data-icon="right"></b>
+        </button>
+      </div>
       <div id="touch">
         <button
           data-key="ArrowLeft"
