@@ -93,6 +93,21 @@ sensor.receive("orientation", -70);
 sensor.update(0.2);
 assert(sensor.steer > 0.6, "Keep the first turn after rotating to landscape");
 
+// Change-only orientation updates must sustain a bend through a quiet interval.
+sensor.samples.orientation.at -= 1700;
+sensor.update(0.1);
+assert(sensor.steer > 0.6);
+sensor.center();
+sensor.update(0.1);
+assert.equal(sensor.steer, 0);
+sensor.receive("orientation", -90);
+sensor.update(0.2);
+assert(sensor.steer < -0.6);
+sensor.samples.orientation.at -= 4000;
+sensor.update(0.1);
+assert.equal(sensor.steer, 0);
+assert.equal(sensor.status, "missing");
+
 export async function checkTilt(browser, url) {
   const page = await browser.newPage({
     hasTouch: true,

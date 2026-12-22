@@ -102,9 +102,16 @@ export class TiltSteering {
     this.status = "waiting";
   }
 
+  // A motion stream is periodic, so silence means it has stopped. When the
+  // browser only publishes changes of orientation, a steady turn can be quiet.
+  get timeout() {
+    return this.samples.motion ? 750 : 3500;
+  }
+
   center() {
     for (const sample of Object.values(this.samples)) {
-      sample.center = performance.now() - sample.at < 750 ? sample.angle : null;
+      sample.center =
+        performance.now() - sample.at <= this.timeout ? sample.angle : null;
     }
     this.steer = 0;
   }
@@ -130,12 +137,12 @@ export class TiltSteering {
     const now = performance.now();
     const { orientation, motion } = this.samples;
     // Prefer fused orientation. Some browsers only send it when it changes.
-    const recent = motion && now - motion.at < 750;
+    const recent = motion && now - motion.at <= this.timeout;
     const sample =
       recent && (!orientation || now - orientation.at > 250)
         ? motion
         : orientation || motion;
-    if (!sample || now - sample.at > 750) {
+    if (!sample || now - sample.at > this.timeout) {
       this.steer = 0;
       this.status =
         now - (sample?.at ?? this.start) > 3500 ? "missing" : "waiting";
