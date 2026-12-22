@@ -167,6 +167,7 @@ export function kart(p, id) {
   decal(hood, id ? "0" + id : "07", 0, 0.15, 0, 0.63, -Math.PI / 2);
   box(body, c, 0, 1.07, -1.16, 1.86, 0.13, 0.38, 0.055);
   box(body, white, 0, 1.07, -1.355, 1.54, 0.055, 0.015);
+  const frontWheels = [];
   for (let s of [-1, 1]) {
     box(body, c, s * 0.8, 0.54, 0, 0.45, 0.42, 0.75, 0.11);
     box(body, yellow, s * 1.026, 0.54, 0, 0.02, 0.12, 0.64);
@@ -177,7 +178,16 @@ export function kart(p, id) {
       [-0.84, 0.41],
       [0.85, 0.355],
     ]) {
-      let x = s * 0.92;
+      // Keep the player's front tires on separate pivots. The rear wheels
+      // and rivals still share one draw call with the body.
+      let tire = body,
+        x = s * 0.92,
+        y = r;
+      if (id === 0 && z > 0) {
+        tire = group(g, x, y, z);
+        frontWheels.push(tire);
+        x = y = z = 0;
+      }
       for (let [off, rad, w, color] of [
         [0, r, 0.48, black],
         [0.224, r * 0.9, 0.066, 0x26263d],
@@ -186,14 +196,14 @@ export function kart(p, id) {
         [0.319, r * 0.33, 0.025, black],
         [0.34, r * 0.16, 0.04, 0xbbcee4],
       ])
-        cyl(body, color, x + s * off, r, z, rad, rad, w, 20).rotation.z = 1.571;
+        cyl(tire, color, x + s * off, y, z, rad, rad, w, 20).rotation.z = 1.571;
       for (let i = 0; i < 12; i++) {
         let a = (i * Math.PI) / 6;
         box(
-          body,
+          tire,
           0x212238,
           x,
-          r + Math.cos(a) * r,
+          y + Math.cos(a) * r,
           z + Math.sin(a) * r,
           0.43,
           0.018,
@@ -223,6 +233,10 @@ export function kart(p, id) {
   ball(body, 0xf72638, 0, 1.27, -0.06, 0.5, 0.15, 0.46);
   rod(body, 0xef243d, [0, 1.31, -0.3], [0.67, 1.56, -1.62], 0.14, 0.035, 5);
   batch(body);
+  for (const tire of frontWheels) {
+    batch(tire);
+    body.add(tire);
+  }
   let head = group(g, 0, 1.87, -0.04);
   ball(head, fur, 0, 0.02, 0, 0.71, 0.66, 0.635, 16);
   for (let s of [-1, 1]) {
@@ -284,5 +298,5 @@ export function kart(p, id) {
     1.57,
     24,
   );
-  return { g, head, body, shadow };
+  return { g, head, body, shadow, frontWheels };
 }

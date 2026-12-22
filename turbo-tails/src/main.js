@@ -1,4 +1,5 @@
 import { readPad } from "./gamepad.js";
+import { TiltSteering } from "./tilt.js";
 import { startKidsRace, driveKidsRace, drawStars } from "./kids.js";
 import {
   audio,
@@ -16,6 +17,8 @@ import { group, V, ball, box, kart, paints } from "./art";
 import { makeWorld, tracks } from "./world";
 const $ = (id) => document.getElementById(id);
 const icons = {
+  wheel:
+    '<circle cx="12" cy="12" r="9.8" stroke-width="3"/><path d="M2.6 10.2 12 12l9.4-1.8M12 12v9" stroke-width="2.8"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><path d="M12 1.2v3.5" stroke="#ffcb1d" stroke-linecap="butt" stroke-width="2.6"/>',
   star: '<path fill="#ffda22" stroke="#b65e09" stroke-width="1.25" d="m12 1 3.25 6.95 7.55 1.1-5.5 5.27 1.31 7.55L12 18.25l-6.61 3.62 1.31-7.55-5.5-5.27 7.55-1.1z"/><path fill="#fff798" stroke="none" d="m12 3.3 2.65 5.8 6.1.78-7.36 1.53L12 15l-1.25-3.59-7.5-1.53 6.1-.78Z"/>',
   flag: '<path d="M4 22V3h16v12H4" stroke="white" fill="white"/><path fill="#121d3d" stroke="none" d="M4 3h4v4H4zm8 0h4v4h-4zM8 7h4v4H8zm8 0h4v4h-4zM4 11h4v4H4zm8 0h4v4h-4z"/>',
   replay: '<path d="M4 10a8.4 8.4 0 1 1 1 7M4 4v6h6" stroke-width="3"/>',
@@ -212,7 +215,9 @@ function handlePad() {
     // Let the child see their prize even if they are tapping the hop button.
     if (ride && mode === "finish" && performance.now() < ride.showPrizeUntil)
       return;
-    let buttons = Array.from(document.querySelectorAll("footer button"));
+    let buttons = Array.from(
+      document.querySelectorAll("footer button:enabled"),
+    );
     if (pad.down || pad.up) {
       let index = buttons.indexOf(document.activeElement);
       buttons[
@@ -247,6 +252,8 @@ function frame(now) {
     dt = Math.min(0.28, delta);
   time += dt;
   last = now;
+  if (tilt.enabled) updateTilt(dt);
+  if (ride && mode === "finish" && ride.nextIn) advanceKids(dt);
   if (mode === "count" || mode === "race") {
     period += delta;
     if (++frames >= 10) {
@@ -270,6 +277,8 @@ function frame(now) {
     title();
     for (let o of world.items) o.g.visible = true;
   } else race(dt);
+  const wheelAngle = mode === "home" ? tilt.steer : steeringInput();
+  for (const wheel of me.frontWheels) wheel.rotation.y = -wheelAngle * 0.38;
   world.dome.position.copy(camera.position);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
@@ -299,6 +308,10 @@ $("full").onclick = async () => {
 };
 if (!document.fullscreenEnabled) $("full").hidden = true;
 function closeDialog() {
+  if (askingForTilt) {
+    askingForTilt = false;
+    tilt.disable();
+  }
   $("modal")
     .querySelectorAll(".confetti")
     .forEach((piece) => piece.remove());
@@ -330,9 +343,172 @@ function dialog(title, body, actions) {
   });
   foot.firstChild.focus({ preventScroll: true });
 }
+// Motion access is opt-in on each page load, including bookmarked Kids Mode.
+const tilt = new TiltSteering();
+const touchDevice =
+  navigator.maxTouchPoints > 0 || matchMedia("(any-pointer: coarse)").matches;
+let askingForTilt = false;
+let autoTilt =
+  touchDevice &&
+  window.isSecureContext &&
+  !!(window.DeviceOrientationEvent || window.DeviceMotionEvent);
+let kidsOnlyTilt = false;
+const wheelButton = $("tilt");
+showWheelButton();
+function showWheelButton() {
+  const racing = $("home").hidden;
+  wheelButton.hidden = !touchDevice || (racing && !tilt.enabled);
+  $("kidsNote").textContent =
+    autoTilt || tilt.enabled ? "1 lap · Tilt to steer" : "1 lap · Just steer";
+  if (!tilt.enabled) {
+    $("kidTouch").hidden = false;
+    $("kidWheel").hidden = true;
+  }
+  wheelButton.setAttribute("aria-pressed", String(tilt.enabled));
+  wheelButton.setAttribute(
+    "aria-label",
+    racing ? "Center wheel" : "Tilt steering",
+  );
+  wheelButton.title = racing ? "Center wheel" : "Tilt steering";
+  wheelButton.querySelector("span").textContent = tilt.enabled
+    ? "Tilt on"
+    : "Tilt steering";
+  wheelButton.firstElementChild.style.transform = "";
+  wheelButton.classList.remove("noReading");
+}
+function exitTilt() {
+  showWheelButton();
+  if (mode === "paused") pause();
+}
+const tiltHelp = {
+  waiting: "Hold the screen facing you. Waiting for motion…",
+  ready:
+    "Lower the left or right edge to steer. Tap the wheel to set straight ahead.",
+  flat: "Lift the screen toward you like a steering wheel.",
+  missing:
+    "No motion detected. Try Safari on a phone or tablet, or turn tilt off to use the arrows.",
+};
+async function openTilt(forKids = false) {
+  if (!tilt.enabled) {
+    askingForTilt = true;
+    dialog(
+      "Tilt steering",
+      "<p>Allow motion access to steer with your screen.</p>",
+      [["Cancel", exitTilt]],
+    );
+    const result = await tilt.enable();
+    if (!askingForTilt || result === "cancelled") return;
+    askingForTilt = false;
+    autoTilt = result === "enabled";
+    if (forKids) {
+      // The Kids Mode tap is also the permission gesture. No settings or
+      // calibration dialog stands between a child and the race.
+      kidsOnlyTilt = autoTilt;
+      closeDialog();
+      start();
+      return;
+    }
+    if (!autoTilt) {
+      showWheelButton();
+      const reason = {
+        denied:
+          "Motion access is off. Check this site’s motion permissions in your browser to try again.",
+        insecure: "Open Turbo Tails over HTTPS to use motion controls.",
+        unsupported:
+          "This browser doesn’t offer motion controls. Try Safari on your iPad or iPhone.",
+      };
+      dialog("Tilt steering", "<p>" + reason[result] + "</p>", [
+        ["Use arrows", exitTilt],
+      ]);
+      return;
+    }
+  }
+  showWheelButton();
+  dialog(
+    "Tilt steering",
+    '<div id="wheelPreview">' +
+      icon("left") +
+      '<button id="centerWheel" aria-label="Center wheel">' +
+      icon("wheel") +
+      "<span>Center wheel</span></button>" +
+      icon("right") +
+      '</div><p id="tiltHelp" role="status"></p>',
+    [
+      [mode === "paused" ? "Resume" : "Done", exitTilt],
+      [
+        "Turn off",
+        () => {
+          autoTilt = false;
+          tilt.disable();
+          exitTilt();
+        },
+      ],
+    ],
+  );
+  $("centerWheel").onclick = () => tilt.center();
+  updateTilt(0);
+}
+function centerWheel(button) {
+  tilt.center();
+  button.animate?.(
+    [{ backgroundColor: "#0eac9a" }, { backgroundColor: "#0c1936e8" }],
+    { duration: 500 },
+  );
+}
+$("kidWheel").onclick = () => centerWheel($("kidWheel"));
+wheelButton.onclick = () => {
+  if (mode === "home") openTilt();
+  else if (tilt.status === "ready") centerWheel(wheelButton);
+  else {
+    pause();
+    openTilt();
+  }
+};
+function updateTilt(dt) {
+  tilt.update(dt);
+  const ready = tilt.status === "ready";
+  const angle = "rotate(" + Math.round(tilt.steer * 58) + "deg)";
+  if (!ride) {
+    wheelButton.firstElementChild.style.transform = angle;
+    wheelButton.classList.toggle("noReading", !ready);
+  }
+  if (ride && mode !== "finish") {
+    const wheel = $("kidWheel");
+    // Don't treat thumbs resting on the bezel as steering inputs. If a
+    // sensor goes away, let the child use the arrows until it comes back.
+    if (touchZone.hidden !== ready) {
+      fingers.clear();
+      touchZone.hidden = ready;
+    }
+    const hideWheel = !ready && tilt.status !== "flat";
+    if (wheel.hidden !== hideWheel) wheel.hidden = hideWheel;
+    if (wheel.disabled !== !ready) wheel.disabled = !ready;
+    wheel.children[1].style.transform = angle;
+    wheel.children[0].classList.toggle("lit", tilt.steer < -0.08);
+    wheel.children[2].classList.toggle("lit", tilt.steer > 0.08);
+    const hint = ready
+      ? mode === "count"
+        ? "Tilt to steer"
+        : ""
+      : "Lift to steer";
+    if (wheel.lastElementChild.textContent !== hint)
+      wheel.lastElementChild.textContent = hint;
+    if (ready) ride.usedTilt = true;
+    if (mode === "race" && Math.abs(tilt.steer) > 0.15) ride.turned = true;
+  }
+  if ($("modal").hidden || !$("wheelPreview")) return;
+  const preview = $("wheelPreview");
+  preview.firstElementChild.classList.toggle("lit", tilt.steer < -0.08);
+  preview.lastElementChild.classList.toggle("lit", tilt.steer > 0.08);
+  $("centerWheel").firstElementChild.style.transform = angle;
+  $("centerWheel").disabled = !ready;
+  document.querySelector("footer button").disabled = !ready;
+  if ($("tiltHelp").textContent !== tiltHelp[tilt.status])
+    $("tiltHelp").textContent = tiltHelp[tilt.status];
+}
 const row = (a, b) => "<div>" + a + "<span>" + b + "</span></div>";
 $("help").onclick = () => {
-  let touch = matchMedia("(pointer:coarse)").matches;
+  let touch = touchDevice;
   let controls = touch
     ? row("Accelerate / Brake", "Go / Brake") +
       row("Steer", "Left and right arrows") +
@@ -355,9 +531,13 @@ $("help").onclick = () => {
       (pad.connected
         ? "Use the D-pad to highlight the star. Press Start to play. Steer with the stick. Any face button makes the kart hop."
         : touch
-          ? "Tap Kids Mode. Hold either arrow for extra stars. Tap your kart to hop."
+          ? "Tap Kids Mode and allow motion. Turn the screen like a steering wheel. After the stars, the next track starts automatically. If tilt is off, use the arrows."
           : "Press K to play. Steer with the arrows for extra stars. Press Space to hop.") +
-      " The kart drives itself all the way to the finish.</p><p>Classic Race · 3 laps</p>" +
+      " The kart drives itself all the way to the finish.</p>" +
+      (touch
+        ? "<p>Tilt steering · Tap the wheel on the main menu and allow motion. Hold the screen facing you and turn it like a wheel. Tap the wheel during a race to center it.</p>"
+        : "") +
+      "<p>Classic Race · 3 laps</p>" +
       controls +
       "<p>Release " +
       (touch ? "Drift" : "Shift") +
@@ -371,11 +551,16 @@ function home() {
   quality = 1;
   resize();
   ride = null;
+  if (kidsOnlyTilt) {
+    tilt.disable();
+    kidsOnlyTilt = false;
+  }
   document.body.classList.remove("kidsRace");
   if (world.starCourse) world.starCourse.visible = false;
   $("home").hidden = false;
   $("hud").hidden = true;
   $("pause").hidden = true;
+  showWheelButton();
   me.g.rotation.set(0, 0, 0);
   me.body.rotation.set(0, 0, 0);
   me.body.position.y = 0;
@@ -403,6 +588,7 @@ function pause() {
       : world.name + " • " + clock(elapsed),
     [
       ["Resume", pause, ride && "play"],
+      ...(touchDevice ? [["Tilt steering", openTilt, "wheel"]] : []),
       ["Restart", start, ride && "replay"],
       ["Main menu", home, ride && "home"],
     ],
@@ -437,6 +623,7 @@ function start() {
   $("home").hidden = true;
   $("hud").hidden = false;
   $("pause").hidden = false;
+  showWheelButton();
   camera.clearViewOffset();
   effects.visible = true;
   cars.forEach((car, i) => {
@@ -476,9 +663,13 @@ $("start").onclick = () => {
   selectRace(false);
   start();
 };
-$("kids").onclick = () => {
+$("kids").onclick = (event) => {
   selectRace(true);
-  start();
+  // Let keyboard and controller starts work without a sensor prompt.
+  if (autoTilt && !tilt.enabled && event.isTrusted) {
+    audio();
+    openTilt(true);
+  } else start();
 };
 function alertText(text, t = 0.8) {
   flash = text;
@@ -601,12 +792,37 @@ const clock = (t) =>
   "." +
   String(Math.floor(t * 100) % 100).padStart(2, "0");
 const ordinal = (n) => n + (["", "st", "nd", "rd"][n] || "th");
+function nextKidsTrack() {
+  load(course + 1);
+  start();
+}
+function advanceKids(dt) {
+  // Count down only while the tablet is being held up. An idle lap won't
+  // launch another one, and every celebration still has an immediate exit.
+  const holding =
+    tilt.status === "ready" && !document.hidden && document.hasFocus();
+  if (holding && Math.abs(tilt.steer) > 0.15) ride.turned = true;
+  const active = holding && ride.turned;
+  if (active) ride.nextIn = Math.max(0, ride.nextIn - dt);
+  const label = $("nextIn");
+  const text = active
+    ? "Next track in " + Math.ceil(ride.nextIn)
+    : holding
+      ? "Tilt to play the next track"
+      : "Lift the screen to continue";
+  if (label.textContent !== text) label.textContent = text;
+  if (!ride.nextIn) {
+    closeDialog();
+    nextKidsTrack();
+  }
+}
 function finish() {
   mode = "finish";
   $("pause").hidden = true;
   quiet();
   if (ride) {
     ride.showPrizeUntil = performance.now() + 1000;
+    ride.nextIn = tilt.enabled && ride.usedTilt ? 7 : 0;
     victoryChime();
     dialog(
       "You did it!",
@@ -614,20 +830,15 @@ function finish() {
         icon("star") +
         '</span><p class="starTotal">' +
         ride.stars +
-        " stars!</p>",
+        " stars!</p>" +
+        (ride.nextIn ? '<p id="nextIn">Next track in 7</p>' : ""),
       [
         ["Play again", start, "replay"],
-        [
-          "Next track",
-          () => {
-            load(course + 1);
-            start();
-          },
-          "right",
-        ],
+        ["Next track", nextKidsTrack, "right"],
         ["Main menu", home, "home"],
       ],
     );
+    if (ride.nextIn) advanceKids(0);
     celebrate();
     return;
   }
@@ -680,23 +891,27 @@ function celebrate() {
 }
 let drift = 0,
   waveTime = 0;
+// Kids Mode ignores accidental button or stick input while steering by tilt.
+// In Classic Race, deliberate key, touch and stick input takes priority.
+function steeringInput() {
+  if (ride && tilt.status === "ready") return tilt.steer;
+  let left = !!(keys.ArrowLeft || keys.KeyA);
+  let right = !!(keys.ArrowRight || keys.KeyD);
+  if (ride) {
+    for (const side of fingers.values()) {
+      left ||= side < 0;
+      right ||= side > 0;
+    }
+  }
+  if (left || right) return Number(right) - Number(left);
+  return pad.steer || tilt.steer;
+}
 // d is longitudinal distance across all laps. x is the lateral offset in meters.
 function step(dt) {
   elapsed += dt;
   flashTime -= dt;
   waveTime -= dt;
-  let steer =
-    Number(!!(keys.ArrowRight || keys.KeyD)) -
-    Number(!!(keys.ArrowLeft || keys.KeyA));
-  if (ride && fingers.size) {
-    let left = false,
-      right = false;
-    for (const side of fingers.values()) {
-      left ||= side < 0;
-      right ||= side > 0;
-    }
-    steer = Number(right) - Number(left);
-  } else steer = steer || pad.steer || 0;
+  const steer = steeringInput();
   let gas = pad.gas || keys.ArrowUp || keys.KeyW || keys.TouchDrift,
     brake = pad.brake || keys.ArrowDown || keys.KeyS;
   if (ride) {

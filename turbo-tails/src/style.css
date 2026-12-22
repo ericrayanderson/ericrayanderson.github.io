@@ -810,3 +810,162 @@ footer button:only-child:focus {
     font-size: 1.3em;
   }
 }
+
+/* The title shows the setting. In a race, the wheel itself recenters it. */
+.tools {
+  top: max(2.4rem, env(safe-area-inset-top));
+  right: max(2.6rem, env(safe-area-inset-right));
+  align-items: center;
+}
+#tilt {
+  padding: 0;
+}
+#tilt[aria-pressed="true"] {
+  color: #7cfff0;
+  border-color: currentColor;
+}
+#tilt.noReading {
+  color: var(--gold);
+}
+#tilt b,
+#tilt svg {
+  width: 1.42em;
+  height: 1.42em;
+}
+#home:not([hidden]) ~ .tools #tilt {
+  border-radius: 2em;
+  padding: 0 0.95em 0 0.68em;
+  gap: 0.5em;
+  width: auto;
+}
+#tilt span {
+  font-size: 0.86em;
+}
+#home[hidden] ~ .tools #tilt span {
+  display: none;
+}
+@media (max-aspect-ratio: 1/1) {
+  #home:not([hidden]) ~ .tools #tilt {
+    flex-direction: column;
+    border-radius: 1em;
+    gap: 0.2em;
+    width: max(3.7em, 54px);
+    height: auto;
+    padding: 0.42em 0;
+  }
+  #tilt span {
+    font-size: 0.62em;
+    line-height: 1.05;
+  }
+}
+#wheelPreview {
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  padding: 0;
+  gap: 1em;
+}
+#centerWheel {
+  background: transparent;
+  gap: 0.26em;
+  flex-direction: column;
+  padding: 0.2em 0.6em;
+  border-radius: 1em;
+}
+#centerWheel svg {
+  width: clamp(50px, 14vh, 114px);
+  height: clamp(50px, 14vh, 114px);
+}
+#centerWheel span {
+  color: #76fff1;
+  font: 700 1em "Barlow Condensed";
+}
+#wheelPreview > svg {
+  color: #415b7b;
+  width: 1.85em;
+  height: 1.85em;
+}
+#wheelPreview > .lit {
+  color: var(--gold);
+}
+#tiltHelp {
+  margin: 0.45em auto 0.75em;
+  max-width: 17em;
+}
+#modal button:disabled {
+  opacity: 0.56;
+  pointer-events: none;
+}
+@media (max-height: 450px) {
+  #modal:has(#wheelPreview) section {
+    padding: 8px;
+  }
+  #modal:has(#wheelPreview) h1 {
+    margin-bottom: 0.1em;
+  }
+  #tiltHelp {
+    margin: 0.2em auto;
+    max-width: 22em;
+  }
+  #modal:has(#wheelPreview) footer button {
+    min-height: 39px;
+    height: 39px;
+  }
+}
+/* One live steering wheel for Kids Mode. Tap to recalibrate after a handoff. */
+.kidsRace #tilt,
+body:not(.kidsRace) #kidWheel {
+  display: none;
+}
+#kidWheel {
+  position: absolute;
+  bottom: max(1.7vh, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.36em;
+  background: #101933e8;
+  padding: 0.33em 0.48em;
+  border-radius: 1.7em;
+  border: 2px solid #ffffffb0;
+  box-shadow: 0 0.11em #0d163555;
+  font-size: clamp(19px, min(5.5vw, 3.6vh), 35px);
+}
+#kidWheel b {
+  color: #657798;
+  width: 0.85em;
+  height: 0.85em;
+}
+#kidWheel b:nth-child(2) {
+  width: 1.7em;
+  height: 1.7em;
+  color: #7cfff0;
+}
+#kidWheel b.lit {
+  color: var(--gold);
+}
+#kidWheel svg {
+  width: 100%;
+  height: 100%;
+}
+#kidWheel span {
+  margin: 0 0.4em;
+  font: 700 max(14px, 0.72em) "Barlow Condensed";
+  white-space: nowrap;
+}
+#kidWheel span:empty {
+  display: none;
+}
+#nextIn {
+  margin: 0.25em auto;
+  color: #7cfff0;
+}
+
+@media (max-height: 510px) and (min-aspect-ratio: 3/2) {
+  #kidWheel:enabled {
+    bottom: max(4vh, env(safe-area-inset-bottom));
+    left: max(3vw, env(safe-area-inset-left));
+    transform: none;
+  }
+}

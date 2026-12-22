@@ -14,22 +14,25 @@ Choose a course using the arrows or the D-pad. The game remembers the last mode 
 
 ### Kids Mode
 
-Tap **Kids Mode** with the star or press **K**. With a standard gamepad, use the D-pad up or down to highlight Kids Mode in gold and press Start. One lap takes about 30–45 seconds.
+**On iPad or iPhone**, open [Kids Mode in Safari](https://ericrayanderson.github.io/turbo-tails/?mode=kids), tap the gold **Kids Mode** button and choose **Allow** if Safari asks for motion access. Hold the screen facing you and dip the left edge to go left or the right edge to go right. Bring it back to level to return to the middle. Both landscape directions and portrait work.
 
-- **Just steer.** Press either big arrow or use the left stick or D-pad. Let go to return to the middle. The kart accelerates on its own and follows every turn, even if you hold the brake or steer the wrong way.
-- **Collect stars.** Every path through a row earns a star. Steer toward single stars for extras. Tap the kart, press Space, or use any gamepad face button to hop.
-- **Celebrate.** Friendly drivers move aside. Everyone finishes with stars and a celebration. The bar shows the distance to the flag. There’s no time limit, and classic records stay separate.
-- **Play again** and **Next track** keep Kids Mode active. Choose **Main menu** to switch modes.
+Once the race starts, **just tilt**. The kart accelerates, follows bends, jumps on ramps and stays on the road. Each lap takes about 30–45 seconds. Friendly drivers move aside, every path through a row earns a star, and steering toward single stars earns extras. Kids Mode never changes Classic Race records.
+
+- **Keep playing.** After a lap with tilt steering, the next course starts after a seven-second celebration. If the kart drove the whole lap by itself, tilt to begin the countdown. Setting the device flat pauses the countdown. **Main menu** ends the session.
+- **Hand it over.** Hold the screen straight and tap the little wheel to recenter it. To switch to touch arrows, choose **Pause → Tilt steering → Turn off**.
+- **Other controls.** If motion is unavailable or declined, the touch arrows work automatically. Tap the kart to hop while using touch controls. Press **K** to play with a keyboard, then use the arrows and Space. On a standard gamepad, highlight Kids Mode with the D-pad and press Start. Steer with the stick or D-pad and hop with any face button.
+
+Motion controls need a compatible browser and a secure page. Use the HTTPS game link on mobile. The game starts listening only after a tap, handles sensor readings on the device and discards them when you turn tilt off or leave the page.
 
 ### Classic Race
 
-Select **Classic Race** and hold the accelerator through the countdown.
+Select **Classic Race** and hold the accelerator through the countdown. To steer with an iPad or phone, tap **Tilt steering** on the main menu, allow motion access and check the moving wheel. Tap **Done**, choose **Classic Race** and hold **GO** while you turn.
 
 | Action | Keyboard | Touch | Standard gamepad |
 | --- | --- | --- | --- |
 | Accelerate | W or ↑ | Go | A or RT |
 | Brake and reverse | S or ↓ | Brake | B or LT |
-| Steer | A and D or ← and → | Arrows | Left stick or D-pad |
+| Steer | A and D or ← and → | Arrows or tilt | Left stick or D-pad |
 | Drift while turning | Shift | Drift includes throttle | RB |
 | Use item | Space | Tap the item | X |
 | Pause or resume | Esc or P | Pause button | Start |
@@ -56,13 +59,13 @@ npm ci
 npm run dev
 ```
 
-Edit the files in [src](src/). The [main game module](src/main.js) runs the race, camera, menus and effects. [Kids Mode](src/kids.js) handles steering assistance, friendly drivers, and stars. [World generation](src/world.js) builds the courses, [art](src/art.js) builds the models, [sound](src/sound.js) synthesizes the music and effects, and [gamepad input](src/gamepad.js) handles standard controllers.
+Edit the files in [src](src/). The [main game module](src/main.js) runs the race, camera, menus and effects. [Kids Mode](src/kids.js) handles steering assistance, friendly drivers, and stars. [World generation](src/world.js) builds the courses, [art](src/art.js) builds the models, [sound](src/sound.js) synthesizes the music and effects, and [gamepad input](src/gamepad.js) handles standard controllers. [Tilt steering](src/tilt.js) reads device orientation or gravity and filters small hand movements.
 
 ## Test and publish
 
 Run `npx playwright install chromium` if Chromium is unavailable. The tests also accept `CHROMIUM_PATH` or a system installation at `/usr/bin/chromium`.
 
-- `npm test` builds the game and checks the track geometry, pickups, jumps, full races, saved times, touch and gamepad inputs, and offline play. The [Kids Mode tests](test/kids.mjs) exercise seven steering patterns on each track, including hands-off play and holding either direction for the entire lap.
+- `npm test` builds the game and checks the track geometry, pickups, jumps, full races, saved times, touch and gamepad inputs, and offline play. The [Kids Mode tests](test/kids.mjs) exercise seven steering patterns on each track, including hands-off play and holding either direction for the entire lap. [Tilt tests](test/tilt.mjs) simulate different grips, rotation, sensor loss, recentering, motion permissions and hands-free progression to the next course.
 - `npm run build` creates a standalone `dist/index.html` for testing or static hosting.
 - `npm run pages` rebuilds the game and refreshes the published `turbo-tails/index.html`. Commit that generated file alongside the source changes. GitHub Pages serves it directly from the repository’s `master` branch.
 

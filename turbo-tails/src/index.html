@@ -58,6 +58,9 @@
       </div>
     </div>
     <div class="tools">
+      <button id="tilt" hidden aria-label="Tilt steering" aria-pressed="false">
+        <b data-icon="wheel"></b><span>Tilt steering</span>
+      </button>
       <button id="audio" aria-label="Toggle sound"></button
       ><button id="full" aria-label="Fullscreen" data-icon="full"></button
       ><button id="pause" hidden aria-label="Pause" data-icon="pause"></button>
@@ -89,6 +92,11 @@
       <canvas id="map" width="350" height="240"></canvas>
       <button id="item" aria-label="Use pickup"></button>
       <div id="notice"></div>
+      <button id="kidWheel" hidden aria-label="Center wheel">
+        <b data-icon="left"></b><b data-icon="wheel"></b
+        ><b data-icon="right"></b>
+        <span></span>
+      </button>
       <div id="kidTouch">
         <button data-key="ArrowLeft" aria-label="Steer left">
           <b data-icon="left"></b>

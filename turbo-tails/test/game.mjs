@@ -5,6 +5,7 @@ import { createServer } from "vite";
 import { makeWorld } from "../src/world.js";
 import { Scene } from "three";
 import { checkKidsTrack } from "./kids.mjs";
+import { checkTilt } from "./tilt.mjs";
 
 for (let id = 0; id < 3; id++) {
   const track = makeWorld(new Scene(), id);
@@ -255,6 +256,8 @@ return {id,rank,laps:splits.length,items,charged,elapsed,record:+localStorage.ge
   await p.locator("#kidTouch").waitFor();
   assert.deepEqual(errors, []);
   console.log("Release controls and offline assets passed");
+  await p.close();
+  await checkTilt(browser, url);
 } finally {
   await browser.close();
   await server.close();
