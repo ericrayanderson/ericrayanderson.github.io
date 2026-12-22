@@ -1,0 +1,509 @@
+@import "@fontsource/russo-one/latin-400.css";
+@import "@fontsource/barlow-condensed/latin-700.css";
+* {
+  box-sizing: border-box;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+[hidden] {
+  display: none !important;
+}
+:root {
+  --ink: #101933;
+  --gold: #ffdb31;
+  font-size: min(1vw, 1.65vh);
+}
+body {
+  margin: 0;
+  background: #56cfff;
+  color: white;
+  font-family: "Russo One", sans-serif;
+  overflow: hidden;
+}
+#view,
+#home,
+#hud,
+#modal {
+  position: fixed;
+  inset: 0;
+}
+canvas {
+  display: block;
+}
+button {
+  font: inherit;
+  border: 0;
+  cursor: pointer;
+  color: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1em;
+  background: var(--ink);
+  transition:
+    filter 0.13s,
+    scale 0.13s;
+  outline-offset: 4px;
+}
+button:hover {
+  filter: brightness(1.22);
+  scale: 1.035;
+}
+button:active {
+  scale: 0.96;
+}
+svg,
+b {
+  display: block;
+  width: 1.25em;
+  height: 1.25em;
+}
+.tools {
+  position: absolute;
+  right: 2.6rem;
+  top: 2.4rem;
+  display: flex;
+  gap: 0.8rem;
+  z-index: 2;
+}
+.tools button,
+#touch button,
+#item {
+  width: max(3.8rem, 40px);
+  height: max(3.8rem, 40px);
+  border-radius: 50%;
+  background: #0c1936e8;
+  border: 2px solid #ffffff80;
+  font-size: max(1.55rem, 17px);
+  box-shadow: 0 3px 0 #0d163544;
+}
+.left {
+  position: absolute;
+  left: 7%;
+  top: 44%;
+  transform: translateY(-50%);
+  width: 36rem;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+}
+#logo {
+  transform: rotate(-6deg) skew(-10deg);
+  font-size: 9.6rem;
+  line-height: 0.825;
+  letter-spacing: -0.055em;
+  text-align: center;
+  margin: 0 0 4.6rem;
+  filter: drop-shadow(0 0.55rem 0 #111632) drop-shadow(0 0.25rem 0 #0003);
+}
+#logo div {
+  -webkit-text-stroke: 1.15rem var(--ink);
+  paint-order: stroke fill;
+  text-shadow:
+    0 0.4rem #a3cff5,
+    0 0.87rem var(--ink);
+  position: relative;
+}
+#logo div:nth-child(2) {
+  color: var(--gold);
+  font-size: 1.14em;
+  text-shadow:
+    0 0.46rem #ff8a19,
+    0 0.9rem var(--ink);
+}
+#logo small {
+  font-size: 1.68rem;
+  line-height: 1.5;
+  letter-spacing: 0.26em;
+  background: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+  justify-content: center;
+  width: 88%;
+  margin: 0.65rem auto 0;
+}
+i {
+  height: 1.5rem;
+  width: 4rem;
+  background: repeating-conic-gradient(white 0 25%, transparent 0 50%) 0 0/1rem
+    1rem;
+}
+.left button,
+footer button {
+  font-size: 1.85rem;
+  text-transform: uppercase;
+  font-style: italic;
+  transform: skew(-8deg);
+  width: 25rem;
+  height: 5rem;
+  border-radius: 1rem;
+  box-shadow:
+    0 0.36rem var(--ink),
+    inset 0 0 0 0.16rem #ffffff55;
+  background: linear-gradient(#25395a, #172545);
+  border: 0.26rem solid var(--ink);
+  margin: 0.6rem 0;
+}
+button.gold {
+  background: linear-gradient(#ffea4a, #ffc313);
+  color: var(--ink);
+  font-size: 2.12rem;
+  box-shadow:
+    0 0.42rem var(--ink),
+    inset 0 0.24rem #fff9,
+    inset 0 -0.32rem #ff9714;
+  height: 5.7rem;
+}
+#course {
+  position: absolute;
+  left: 4rem;
+  bottom: 3rem;
+  display: flex;
+  align-items: center;
+  background: #0e1a36ef;
+  border: 2px solid #ffffff65;
+  border-radius: 1.3rem;
+  box-shadow: 0 0.32rem #08102c55;
+  height: 6.7rem;
+  font-size: 1.72rem;
+  overflow: hidden;
+}
+#course button {
+  background: transparent;
+  font: bold 3rem Arial;
+  width: 4.5rem;
+  height: 100%;
+  padding: 0 0 0.35rem;
+}
+#course button:hover {
+  background: #ffffff22;
+}
+#preview {
+  width: 6rem;
+  margin-right: 1.2rem;
+}
+#course div {
+  width: 15rem;
+}
+label {
+  display: block;
+  color: var(--gold);
+  letter-spacing: 0.15em;
+  font: 700 1.13rem "Barlow Condensed";
+  margin-bottom: 0.15rem;
+}
+#modal {
+  background: #07143296;
+  display: grid;
+  place-items: center;
+  z-index: 3;
+  backdrop-filter: blur(6px);
+}
+section {
+  width: min(92vw, 460px);
+  max-height: 98vh;
+  overflow: auto;
+  touch-action: pan-y;
+  text-align: center;
+  background: #11203e;
+  border: 3px solid #ffffff66;
+  border-radius: 24px;
+  padding: clamp(12px, 3vh, 32px);
+  box-shadow: 0 8px #071229;
+  font: 700 clamp(16px, 2.7vh, 22px) "Barlow Condensed";
+}
+section * {
+  touch-action: pan-y;
+}
+h1 {
+  font: italic 2em "Russo One";
+  text-transform: uppercase;
+  color: var(--gold);
+  margin: 0 0 0.45em;
+}
+article div {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid #ffffff33;
+  padding: 0.28em;
+}
+article a {
+  color: #65e6ff;
+  text-underline-offset: 0.15em;
+}
+article a:hover,
+article a:focus-visible {
+  color: var(--gold);
+}
+article span {
+  color: #65e6ff;
+}
+footer button,
+footer button.gold {
+  font: italic 1em "Russo One";
+  width: 90%;
+  height: 2.5em;
+  border-radius: 0.55em;
+  margin: 0.6em auto 0;
+}
+#hud {
+  pointer-events: none;
+  font-size: max(1.8rem, 16px);
+  text-shadow: 0 3px 0 var(--ink);
+  font-style: italic;
+}
+#hud button {
+  pointer-events: auto;
+}
+#score,
+#speed,
+#timer,
+#notice,
+#map,
+#item,
+#touch {
+  position: absolute;
+}
+#score,
+#speed,
+#timer {
+  background: #0b1836d9;
+  padding: 0.5em 0.85em;
+  border-radius: 0.65em;
+  border: 2px solid #fff6;
+}
+#score {
+  left: 2%;
+  top: 4%;
+}
+strong {
+  font-size: 1.85em;
+  color: var(--gold);
+}
+#timer,
+#notice {
+  left: 50%;
+  transform: translateX(-50%);
+  top: 4%;
+}
+#notice {
+  top: 32%;
+  width: 100%;
+  text-align: center;
+  font-size: 4em;
+  color: var(--gold);
+  -webkit-text-stroke: 0.1em var(--ink);
+  paint-order: stroke fill;
+}
+#speed {
+  right: 3%;
+  bottom: 5%;
+  font-size: max(1.25rem, 14px);
+}
+#map {
+  bottom: 3%;
+  left: 2%;
+  width: min(23vw, 34vh);
+  filter: drop-shadow(0 3px 3px #121d3d88);
+}
+#item {
+  top: 17%;
+  right: 3%;
+  width: 4.4em;
+  height: 4.4em;
+  font-size: max(1.5rem, 14px);
+  color: var(--gold);
+}
+#touch {
+  display: none;
+  bottom: 4%;
+  left: 2%;
+  width: 96%;
+  gap: 1vw;
+}
+#touch button {
+  height: min(16vh, 17vw);
+  width: min(16vh, 17vw);
+  font-size: min(3vw, 4vh);
+  padding: 0;
+}
+#touch button:nth-child(3) {
+  margin-left: auto;
+}
+#touch button:last-child {
+  color: var(--gold);
+}
+@media (pointer: coarse) {
+  #touch {
+    display: flex;
+  }
+  #speed,
+  #map {
+    bottom: 25%;
+  }
+  #item {
+    top: 40%;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  :root {
+    font-size: min(1.65vw, 1vh);
+  }
+  .left {
+    top: 24%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+  }
+  #logo {
+    margin-bottom: 3rem;
+  }
+  .left button {
+    width: 30rem;
+    font-size: 2.4rem;
+    height: 6.5rem;
+  }
+  #course {
+    bottom: 3%;
+    left: 50%;
+    transform: translateX(-50%);
+    height: 9rem;
+    font-size: 2.3rem;
+  }
+  #course div {
+    width: 20rem;
+  }
+  #course button {
+    width: 7rem;
+    font-size: 5rem;
+  }
+  label {
+    font-size: 1.65rem;
+  }
+  .tools {
+    flex-direction: column;
+  }
+  #timer {
+    top: 13%;
+  }
+  #map {
+    width: 34vw;
+  }
+  #notice {
+    font-size: 3em;
+  }
+}
+#meter {
+  width: min(26vw, 245px);
+  height: 12px;
+  position: absolute;
+  left: 50%;
+  bottom: 9%;
+  transform: translateX(-50%) skew(-12deg);
+  border: 2px solid white;
+  background: #0e1a36;
+  border-radius: 5px;
+  overflow: hidden;
+}
+#meter div {
+  background: var(--gold);
+  height: 100%;
+}
+#meter.charged div {
+  background: #46faff;
+}
+#meter.charged {
+  box-shadow: 0 0 20px #23ffff;
+}
+@media (pointer: coarse) {
+  #meter {
+    bottom: 23%;
+  }
+}
+@media (max-height: 510px) {
+  section {
+    font-size: 15px;
+  }
+  article div {
+    padding: 0.12em;
+  }
+  h1 {
+    font-size: 1.45em;
+  }
+  footer button,
+  footer button.gold {
+    height: 2em;
+    margin-top: 0.4em;
+  }
+  #item {
+    top: 24%;
+  }
+}
+#item {
+  flex-direction: column;
+  gap: 0.15em;
+  line-height: 1;
+}
+#item.ready {
+  border-color: #ffe434;
+  box-shadow: 0 0 1em #ffce3177;
+}
+#item span {
+  font-size: 0.82em;
+}
+#item svg {
+  width: 1.75em;
+  height: 1.75em;
+}
+#touch svg {
+  width: 45%;
+  height: 45%;
+}
+#touch button:active {
+  background: #087d97;
+}
+@media (pointer: coarse) and (max-aspect-ratio: 1/1) {
+  #map {
+    bottom: auto;
+    top: 19%;
+    width: 30vw;
+  }
+  #timer {
+    top: 5%;
+    font-size: 14px;
+  }
+  #speed {
+    bottom: 17%;
+  }
+  #meter {
+    bottom: 20%;
+    left: 39%;
+  }
+  #item {
+    top: auto;
+    bottom: 31%;
+    right: 4%;
+    font-size: 16px;
+  }
+}
+@media (min-aspect-ratio: 1/1) and (max-aspect-ratio: 6/5) {
+  .left {
+    width: 38rem;
+    left: 5%;
+  }
+}
+@media (min-aspect-ratio: 21/10) {
+  .left {
+    left: 11%;
+  }
+  #course {
+    left: 9%;
+  }
+}
+footer button:focus {
+  outline: 3px solid white;
+}
+footer button:only-child:focus {
+  outline: none;
+}

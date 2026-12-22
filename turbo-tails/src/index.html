@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta
+      name="description"
+      content="Race five rivals on three tracks, from sunny Coral Coast to Moonlit Bay. Drift, jump and collect power-ups in this free 3D kart game."
+    />
+    <meta name="theme-color" content="#101933" />
+    <meta property="og:title" content="Turbo Tails • Kart Racing" />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:description"
+      content="Slide through corners, collect power-ups and race five rivals on three tracks. Play for free in your browser."
+    />
+    <meta
+      property="og:image"
+      content="https://ericrayanderson.github.io/turbo-tails/preview.jpg"
+    />
+    <meta
+      property="og:image:alt"
+      content="An orange fox driving a turquoise kart on the Coral Coast circuit"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='11' fill='%23101933'/%3E%3Cpath fill='%23ffdb31' d='M9 9h33l-2 8H28l-5 23h-9l5-23H7z'/%3E%3C/svg%3E"
+    />
+    <title>Turbo Tails • Kart Racing</title>
+  </head>
+  <body>
+    <div id="view"></div>
+    <div id="home">
+      <div class="left">
+        <div id="logo">
+          <div>TURBO</div>
+          <div>TAILS</div>
+          <small><i></i>KART RACING<i></i></small>
+        </div>
+        <button class="gold" id="start">
+          <b data-icon="play"></b>Start Race
+        </button>
+        <button id="help"><b data-icon="pad"></b>Controls</button>
+      </div>
+      <div id="course">
+        <button id="prev" aria-label="Previous course">‹</button
+        ><canvas id="preview" width="170" height="110"></canvas>
+        <div><label id="trackno"></label><span id="track"></span></div>
+        <button id="next" aria-label="Next course">›</button>
+      </div>
+    </div>
+    <div class="tools">
+      <button id="audio" aria-label="Toggle sound"></button
+      ><button id="full" aria-label="Fullscreen" data-icon="full"></button
+      ><button id="pause" hidden aria-label="Pause" data-icon="pause"></button>
+    </div>
+    <div id="hud" hidden>
+      <div id="score">
+        <strong id="place"></strong> / 6
+        <div>LAP <span id="lap"></span> / 3</div>
+      </div>
+      <div id="meter" hidden><div></div></div>
+      <div id="timer"></div>
+      <div id="speed"></div>
+      <canvas id="map" width="350" height="240"></canvas>
+      <button id="item" aria-label="Use pickup"></button>
+      <div id="notice"></div>
+      <div id="touch">
+        <button
+          data-key="ArrowLeft"
+          data-icon="left"
+          aria-label="Steer left"
+        ></button
+        ><button
+          data-key="ArrowRight"
+          data-icon="right"
+          aria-label="Steer right"
+        ></button
+        ><button data-key="TouchDrift">DRIFT</button
+        ><button data-key="ArrowDown">BRAKE</button
+        ><button data-key="ArrowUp">GO</button>
+      </div>
+    </div>
+    <div id="modal" hidden>
+      <section role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
+        <h1 id="dialogTitle"></h1>
+        <article></article>
+        <footer></footer>
+      </section>
+    </div>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>
