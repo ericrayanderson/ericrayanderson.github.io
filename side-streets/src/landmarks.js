@@ -55,7 +55,8 @@ function paintSign(ctx, W, H, { title, options }) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = color;
-  if (vertical) {
+  if (options.paint) options.paint(ctx, W, H, { title, options });
+  else if (vertical) {
     const dy = (H * 0.92) / title.length;
     ctx.font = '900 ' + Math.round(dy * 1.04) + 'px ' + face;
     for (let j = 0; j < title.length; j++)

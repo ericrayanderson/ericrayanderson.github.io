@@ -544,3 +544,32 @@ test('manual steering on the Mystic run preserves momentum and leaves directions
   assert.ok(Math.abs(speed - s.own.speed) < 0.23);
   assert.ok(s.net.route(s.position(), s.pin).length > 25);
 });
+
+test('visitors at the Casino can cross Beach Road and walk straight onto the porch', (t) => {
+  const s = explore(t);
+  assert.equal(visit(s, 'casino'), true);
+  const { p, yaw } = s.casino;
+  const offset = () => vec(s.position()).sub(p).applyAxisAngle(up, -yaw);
+  const sign = s.objects.find((o) => o.kind === 'crossing' && distance(o.home, p) < 25);
+  assert.ok(sign);
+  assert.ok(offset().z > 20);
+  s.run(723, { z: 1 });
+  const end = offset();
+  assert.ok(end.y > 1.8 && end.z < -1.7 && Math.abs(end.x) < 0.25, 'Blocked at ' + end.toArray());
+  assert.ok(distance(sign.body.translation(), sign.home) < 0.06, 'Walk knocked over the center sign');
+});
+
+test('on Water Street the fountain stops a walker and leaves room to walk around it', (t) => {
+  const s = explore(t);
+  const x = 3169.377,
+    z = -4279.447;
+  s.walkTo(site(x - 3.11, 1.06, z), -Math.PI / 2);
+  s.run(125, { z: 1 });
+  assert.ok(
+    s.position().x < x - 1.21 && s.position().x > x - 1.66,
+    'Stopped at ' + s.position().toArray()
+  );
+  s.walkTo(site(x - 3.11, 1.06, z - 2), -Math.PI / 2);
+  s.run(154, { z: 1 });
+  assert.ok(s.position().x > x + 2.04, 'Could not pass on the sidewalk at ' + s.position().toArray());
+});

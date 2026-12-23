@@ -314,7 +314,56 @@ function paperBox(s, p, yaw) {
   });
 }
 
+// The small wedge of sidewalk where Water meets West Main. The lip is
+// wider than the cast iron pedestal, so the tyres can get closer to the
+// base than a walker or the bonnet of a car can get to the bowl.
+function fountain(s) {
+  const b = landmark(s, site(3169.377, 0.11, -4279.447), 0.353, 147);
+  const patina = 0x286447,
+    deep = 0x154934,
+    edge = 0x417e60;
+  b.box(null, 0, 0.44, 0, 0.858, 0.902, 0.847);
+  for (let j = 0; j < 4; j++) {
+    b.box(null, 0, 1.067, 0, 2.164, 0.252, 0.897, (j * Math.PI) / 4);
+    b.box(null, 0, 1.882, 0, 1.121, 0.158, 0.466, (j * Math.PI) / 4);
+  }
+  b.box(null, 0, 1.506, 0, 0.293, 1.164, 0.286);
+  b.detail((m) => {
+    const level = (c, y, r, h, up = 1) => m.tube(c, 0, y, 0, r, h, 20, undefined, up);
+    level(0x928c7d, 0.007, 1.587, 0.131);
+    level(0xbcafa0, 0.075, 1.447, 0.057);
+    level(deep, 0.13, 0.538, 0.112);
+    level(patina, 0.278, 0.487, 0.25, 0.747);
+    m.blob(0x307253, 0, 0.439, 0, 0.417, 0.317, 0.417, undefined, 1);
+    level(deep, 0.655, 0.305, 0.172, 1.114);
+    level(edge, 0.733, 0.392, 0.079);
+    level(deep, 1.528, 0.109, 0.962);
+    for (const [y, r] of [
+      [1.137, 1.156],
+      [1.916, 0.606],
+    ]) {
+      level(deep, y - 0.21 * r, 0.343 * r, 0.231 * r, 2.42);
+      level(patina, y - 0.097 * r, 0.831 * r, 0.116 * r, 1.14);
+      level(edge, y - 0.04 * r, r, 0.091 * r);
+      level(0x65949a, y + 0.008 * r, r * 0.914, 0.013);
+      level(deep, y + 0.026, 0.218 * r, 0.177 * r, 0.625);
+      level(patina, y + 0.159, 0.158 * r, 0.089);
+    }
+    m.blob(patina, 0, 2.164, 0, 0.127, 0.213, 0.127, undefined, 1);
+    for (let i = 0; i < 8; i++) {
+      const a = ((i + 0.25) * Math.PI) / 4;
+      const stream = (t) => [
+        (0.597 + 0.239 * t) * Math.cos(a),
+        1.9 - 0.761 * t * t,
+        (0.597 + 0.239 * t) * Math.sin(a),
+      ];
+      for (let j = 0; j < 5; j++) m.rod(0xb1dadb, stream(j / 5), stream((j + 1) / 5), 0.013, 4);
+    }
+  });
+}
+
 export function bankSquare(s, main, water) {
+  fountain(s);
   bankPatio(s);
   hillFront(s, main);
   for (const q of [

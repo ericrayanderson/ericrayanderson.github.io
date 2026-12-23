@@ -31,7 +31,7 @@ const river = {
   height: 15.13,
   brackets: true,
 };
-const eatery = { goods: 'cafe', accent: 0x215685, trim: white, paired: true, board: true };
+const eatery = { goods: 'cafe', accent: 0x285787, trim: white, paired: true, board: true, pizza: true };
 
 const adore = {
   ...shingle,
@@ -89,8 +89,22 @@ export const frontages = {
   1556690: commercial(
     0xcdd4d7,
     {
-      5: shop(1, 3, { ...eatery, awning: 0x275d9f, awningText: 'MYSTIC PIZZA', height: 4.48 }),
-      7: shop(2, 3, { ...eatery, peak: 3.09, height: 7.32, hanging: 'MYSTIC PIZZA', signAt: -0.416 }),
+      5: shop(1, 3, {
+        ...eatery,
+        awning: 0x275d9f,
+        awningText: 'MYSTIC PIZZA',
+        height: 6.088,
+        base: 3.734,
+      }),
+      7: shop(2, 3, {
+        ...eatery,
+        peak: 3.09,
+        height: 7.32,
+        hanging: 'MYSTIC PIZZA',
+        signAt: -0.418,
+        paint: pizzaBoard,
+      }),
+      8: shop(2, 4, { ...shingle, paired: true, onlyWindows: true, height: 7.34 }),
     },
     { roof: 0x737b7d }
   ),
@@ -101,8 +115,28 @@ export const frontages = {
   ),
   1553817: commercial(0x995948, { 1: shop(1, 5, { accent: 0x6c3b29 }), 4: shop(1, 4, brickwork) }),
   1553794: commercial(0x464f52, {
-    0: shop(1, 3, { ...shingle, wall: 0xd99a62, awning: 0x3a3067, goods: 'gallery', awnings: 2 }),
-    1: shop(1, 3, { ...shingle, wall: 0xdfae75, awning: 0x523568, goods: 'gallery' }),
+    0: shop(1, 3, {
+      ...shingle,
+      wall: 0x9c5747,
+      awning: 0x542f75,
+      goods: 'gallery',
+      awnings: 2,
+      medallion: true,
+      entrances: 2,
+      height: 4.14,
+      base: 3.26,
+    }),
+    1: shop(2, 2, {
+      ...shingle,
+      wall: 0xf2d7a1,
+      awning: 0xe1b452,
+      accent: 0x3e4336,
+      goods: 'gallery',
+      brackets: true,
+      height: 6.64,
+      base: 3.396,
+      bankBay: true,
+    }),
     3: shop(2, 3, { ...shingle, accent: 0x393f47, pearl: true, base: 3.42, peak: 2.49, height: 6.335 }),
   }),
   1553799: commercial(0xc9beac, {
@@ -117,10 +151,27 @@ export const frontages = {
         fascia: 'Company of Craftsmen',
         goods: 'gallery',
       }),
-      shop(2, 4, { ...brickwork, weight: 0.51, height: 7.492, wall: 0x9c583e }),
+      shop(2, 3, {
+        ...brickwork,
+        weight: 0.51,
+        height: 7.492,
+        wall: 0x9c583e,
+        broad: true,
+        trim: 0x3c3a38,
+        accent: 0x292e31,
+      }),
     ],
-    16: shop(1, 4, { awning: 0x987963, trim: ivory }),
-    17: shop(1, 2, shingle),
+    15: { waterReturn: true },
+    16: shop(1, 4, {
+      square: true,
+      awning: 0x514338,
+      trim: ivory,
+      accent: 0x635144,
+      ribbon: true,
+      goods: 'gallery',
+      base: 3.328,
+    }),
+    17: shop(1, 2, { ...shingle, accent: 0x78503c, goods: 'gallery' }),
   }),
 
   // Looking east from Pearl to Gravel. The colors change within the rows.
@@ -462,7 +513,7 @@ function pediment(m, x, y, z, w, rise, body, trim) {
 }
 
 function display(m, w, h, style, trim, accent, rnd) {
-  const frame = style.ribbon ? white : style.brick ? stone : accent;
+  const frame = style.broad ? dark : style.ribbon ? white : style.brick ? stone : accent;
   const shops = style.entrances || 1;
   const width = w / shops;
   const base = Math.min(h - 0.452, 4.11),
@@ -568,6 +619,48 @@ function canopy(m, x, y, w, color, stripes) {
   }
 }
 
+// A painted board perpendicular to the storefront at Bank Street.
+function pizzaBoard(ctx, w, h, { title, options }) {
+  ctx.scale(w / 1000, h / 1000);
+  ctx.strokeStyle = '#a82e29';
+  ctx.lineWidth = 35;
+  ctx.strokeRect(22, 22, 956, 956);
+  const [town, dish] = title.split(' ');
+  ctx.fillStyle = '#bd302b';
+  ctx.font = 'bold 235px sans-serif';
+  ctx.fillText(town, 500, 203, 854);
+  ctx.fillStyle = '#302823';
+  ctx.font = 'bold 178px Georgia,serif';
+  ctx.fillText(dish, 497, 407, 529);
+  ctx.save();
+  ctx.translate(541, 622);
+  ctx.rotate(-0.486);
+  ctx.beginPath();
+  ctx.moveTo(-302, 0);
+  ctx.lineTo(199, -138);
+  ctx.quadraticCurveTo(264, 0, 199, 154);
+  ctx.closePath();
+  ctx.fillStyle = '#ffc044';
+  ctx.fill();
+  ctx.lineWidth = 21;
+  ctx.strokeStyle = '#9e541f';
+  ctx.stroke();
+  ctx.fillStyle = '#bb3f22';
+  for (const [x, y] of [
+    [102, -49],
+    [140, 55],
+    [-54, 0],
+  ]) {
+    ctx.beginPath();
+    ctx.arc(x, y, 39, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+  ctx.restore();
+  ctx.fillStyle = '#2d3034';
+  ctx.font = 'bold 82px sans-serif';
+  ctx.fillText(options.small, 500, 891, 840);
+}
+
 function storefront(site, a, at, yaw, w, top, material) {
   const wall = a.wall ?? material,
     trim = a.trim ?? white,
@@ -604,7 +697,9 @@ function storefront(site, a, at, yaw, w, top, material) {
             m,
             x,
             sy,
-            Math.min(a.doubleHeight ? 1.825 : 1.454, space * (a.shutters ? 0.4 : 0.478)),
+            a.broad
+              ? space * 0.641
+              : Math.min(a.doubleHeight ? 1.825 : 1.454, space * (a.shutters ? 0.4 : 0.478)),
             wy,
             rnd.pick(glass),
             trim,
@@ -624,7 +719,14 @@ function storefront(site, a, at, yaw, w, top, material) {
       }
     if (a.peak) {
       pediment(m, 0, h - 0.034, 0.238, w, a.peak, wall, trim);
-      if (a.peak > 2.57 || a.pearl) {
+      if (a.pizza) {
+        m.tube(white, 0, h + 1.736, 0.338, 0.62, 0.157, 16, axis(right));
+        m.tube(0x445563, 0, h + 1.737, 0.427, 0.497, 0.126, 16, axis(right));
+        m.box(white, 0, h + 1.057, 0.337, 1.24, 1.43, 0.177);
+        m.box(0x415365, 0, h + 1.076, 0.443, 0.987, 1.354, 0.087);
+        m.box(white, 0, h + 1.719, 0.5, 1.029, 0.078, 0.049);
+        m.box(white, 0, h + 0.393, 0.494, 1.434, 0.123, 0.216);
+      } else if (a.peak > 2.57 || a.pearl) {
         m.box(trim, 0, h + 1.015, 0.315, 1.012, 1.477, 0.146);
         m.box(0x41586a, 0, h + 1.056, 0.391, 0.784, 1.254, 0.066);
       }
@@ -632,18 +734,54 @@ function storefront(site, a, at, yaw, w, top, material) {
     if (a.inn) porch(m, w, a.inn);
     else if (a.pearl) pearlStreet(m, w);
     else if (!a.onlyWindows) display(m, w, base, a, trim, accent, rnd);
+    if (a.pizza) {
+      m.box(white, 0, 3.423, 0.276, w, 0.251, 0.255);
+      m.box(white, 0, 0.527, 0.295, w, 0.173, 0.24);
+      m.box(0x995441, 0, 0.151, 0.237, w, 0.38, 0.223);
+      for (const k of [-1, 1]) {
+        m.box(white, k * (w * 0.5 - 0.143), 1.914, 0.321, 0.218, 3.19, 0.229);
+        m.box(white, k * 2.923, 1.904, 0.32, 0.098, 2.935, 0.12);
+      }
+    }
     if (a.awning) {
       const n = a.awnings || 1;
       for (let i = 0; i < n; i++)
         canopy(m, w * ((i + 0.5) / n - 0.5), base - 0.007, w / n - 0.322, a.awning, a.stripes);
     }
+    if (a.bankBay) bankSquareBay(m, w, wall);
+    if (a.medallion) medallion(m);
     if (a.balcony) armyNavy(m, w);
     if (a.hanging) {
       m.rod(dark, [signX, 4.814, 0.138], [signX, 4.814, 2.119], 0.044);
       m.rod(dark, [signX, 5.394, 0.138], [signX, 4.814, 1.827], 0.023);
-      m.box(dark, signX, 4.087, 1.262, 0.13, 1.467, 1.748);
+      m.box(
+        a.pizza ? 0xa32823 : dark,
+        signX,
+        a.pizza ? 3.97 : 4.087,
+        1.262,
+        0.13,
+        a.pizza ? 1.747 : 1.467,
+        1.748
+      );
     }
   });
+  if (a.square) {
+    // The narrow band of upper windows is set back behind a flat shop roof.
+    site.detail((m) => {
+      m.at(at(0.432, 0, -3.544), yaw);
+      m.box(0xa47b66, 0, 5.27, -0.269, w - 0.767, 2.972, 0.61);
+      m.box(0x514641, 0, 6.708, -0.264, w - 0.546, 0.193, 0.864);
+      m.box(white, 0, 6.517, 0.118, w - 0.724, 0.155, 0.404);
+      for (let j = 0; j < 5; j++)
+        sash(m, (j - 2) * 2.092, 5.325, 1.36, 1.664, glass[j], white, slate, { paired: true });
+      m.at(center, yaw);
+      m.box(white, 0, 3.487, 0.341, w + 0.059, 0.178, 0.671);
+      for (const k of [-1, 1]) m.box(0x935141, k * (w / 2 - 0.172), 1.725, 0.322, 0.349, 3.515, 0.309);
+    });
+  }
+  if (a.bankBay) {
+    site.box(null, ...relative(site, at(0, 5.43, -2.835)), w, 2.538, 5.67, yaw - site.yaw);
+  }
   if (a.stoop) {
     const x = -w * 0.24;
     const color = 0x3a5260;
@@ -705,16 +843,17 @@ function storefront(site, a, at, yaw, w, top, material) {
     lettering(
       site,
       a.hanging,
-      at(signX + 0.072, 4.098, 1.262),
+      at(signX + 0.072, a.pizza ? 3.97 : 4.098, 1.262),
       yaw + right,
       1.685,
-      1.374,
-      '#ffeecb',
-      a.hanging === 'MYSTIC PIZZA' ? '#993629' : '#283844',
+      a.pizza ? 1.676 : 1.374,
+      a.pizza ? '#fffef4' : '#ffeecb',
+      '#283844',
       {
         both: 0.144,
-        trim: '#524634',
-        small: a.hanging === 'MYSTIC PIZZA' ? 'A SLICE OF HEAVEN' : a.small || 'CONNECTICUT',
+        trim: a.pizza ? null : '#524634',
+        paint: a.paint,
+        small: a.pizza ? 'A SLICE OF HEAVEN' : a.small || 'CONNECTICUT',
       }
     );
   }
@@ -1185,6 +1324,11 @@ export function faces(site, style, at, yaw, width, top, wall) {
     if (a.blank) return;
     if (a.gablePorch) gablePorch(site, center, yaw, w, a.west);
     else if (a.oyster) oysterHouse(site, center, yaw, w);
+    else if (a.waterReturn)
+      site.detail((m) => {
+        m.at(center(0, 0, 0), yaw);
+        waterReturn(m, w, top);
+      });
     else if (a.bank) bank(site, center, yaw, w, a);
     else if (a.hill) highHouse(site, center, yaw, w, a.hill === 'porch');
     else if (a.church) church(site, center, yaw, w, a);
@@ -1394,6 +1538,49 @@ function oysterHouse(site, at, yaw, w) {
   lettering(site, 'S&P OYSTER', at(4.118, 2.875, 1.464), yaw, 3.126, 0.245, '#9c3829');
 }
 
+// One survey footprint covers the low purple canopies, the yellow
+// corner bay and the dark gable. Give the bay its own upper return.
+function bankSquareBay(m, w, wall) {
+  m.box(wall, 0, 5.234, -2.845, w, 2.816, 5.752);
+  m.box(0xe7dec9, 0, 6.667, -2.784, w + 0.334, 0.124, 6.033);
+  m.box(slate, 0, 6.751, -2.784, w + 0.401, 0.073, 6.12);
+  m.box(white, 0, 6.533, -2.784, w + 0.193, 0.192, 5.982);
+  for (let n = 0; n < 10; n++) pane(m, shade(wall, 0.852), 0, 4.31 + n * 0.218, 0.071, w, 0.023);
+  for (const k of [-1, 1]) {
+    m.box(white, k * (w * 0.5 - 0.11), 5.11, 0.108, 0.241, 2.921, 0.13);
+    m.box(0xfff2d7, k * w * 0.284, 4.149, 0.33, 1.763, 0.197, 0.607);
+    m.box(0x775645, k * w * 0.284, 4.224, 0.642, 1.63, 0.118, 0.066);
+  }
+}
+function medallion(m) {
+  const z = 0.381;
+  m.tube(0x8f6a3c, 0, 3.316, z, 0.813, 0.217, 24, axis(right));
+  m.tube(0xe7bc66, 0, 3.316, z + 0.132, 0.765, 0.092, 24, axis(right));
+  m.tube(0x374f46, 0, 3.316, z + 0.181, 0.68, 0.047, 24, axis(right));
+  const ivory = 0xf5db9c;
+  m.face(
+    ivory,
+    [-0.442, 3.139, 0.598],
+    [0.448, 3.139, 0.598],
+    [0.274, 2.999, 0.598],
+    [-0.294, 2.999, 0.598]
+  );
+  m.face(ivory, [-0.035, 3.21, 0.598], [-0.409, 3.21, 0.598], [-0.035, 3.805, 0.598]);
+  m.face(ivory, [0.044, 3.224, 0.598], [0.378, 3.224, 0.598], [0.044, 3.677, 0.598]);
+}
+
+// The narrow return visible from Water Street is clapboard. The
+// brick piers and broad glass panes start around the corner on Main.
+function waterReturn(m, w, h) {
+  const paint = 0xaba8a7;
+  m.box(paint, 0, h / 2 - 0.031, 0.02, w + 0.083, h + 0.168, 0.117);
+  for (let y = 0.239; y < h; y += 0.199) pane(m, 0x838388, 0, y, 0.089, w, 0.029);
+  m.box(white, 0, h - 0.049, 0.149, w + 0.199, 0.198, 0.351);
+  m.box(0x964a35, -w * 0.5 + 0.087, h * 0.5, 0.128, 0.243, h, 0.243);
+  m.box(white, w * 0.5 - 0.069, h * 0.5, 0.116, 0.173, h, 0.145);
+  for (const k of [-1, 1]) sash(m, 0.126 + k * 0.537, 5.739, 0.831, 1.471, 0x45545b, white, slate, {});
+}
+
 // The slate gable across Pearl has two banks of divided windows, a
 // recessed red entrance and broad white casing along the pavement.
 function pearlStreet(m, w) {
@@ -1415,6 +1602,21 @@ function pearlStreet(m, w) {
   pane(m, white, 0, 1.524, 0.271, 2.196, 3.014);
   pane(m, 0x4b2925, 0, 1.492, 0.29, 1.866, 2.777);
   pane(m, 0xdc3936, 0.225, 1.506, 0.304, 1.412, 2.696);
+  // The small blue flag over the red door, with a two-colour compass rose.
+  m.rod(dark, [0.22, 5.855, 0.147], [0.22, 5.855, 1.608], 0.037, 6);
+  m.rod(dark, [0.22, 6.128, 0.129], [0.22, 5.855, 1.26], 0.021, 6);
+  m.box(0x263968, 0.22, 5.063, 0.962, 0.074, 1.545, 1.186);
+  for (const k of [-1, 1]) {
+    const p = (j, r) => [
+      0.267 * k,
+      5.058 + Math.cos((Math.PI * j) / 8) * r,
+      0.962 + Math.sin((Math.PI * j) / 8) * r,
+    ];
+    for (let j = 0; j < 16; j++) {
+      const r = (i) => (i % 2 ? 0.163 : i % 4 ? 0.361 : 0.505);
+      m.face(j % 4 < 2 ? 0xdb4945 : 0xf3dfb1, p(j, r(j)), p(j + 1, r(j + 1)), p(0, 0));
+    }
+  }
   // Painted white waves on the red door.
   for (let row = 0; row < 5; row++) {
     for (let i = 0; i < 12; i++) {

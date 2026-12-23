@@ -1,7 +1,7 @@
 {
   "name": "side-streets",
   "description": "A browser driving and exploration game set in Groton Long Point, Noank, downtown Mystic and Briar Glen.",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "type": "module",
   "license": "MIT",

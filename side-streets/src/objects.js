@@ -3,6 +3,7 @@ import { v, rotate, local, shift, clamp, up } from './math.js';
 
 export const props = {
   bollard: ['Flexible post', [0.139, 1.047, 0.139], 3.4, 0.27, 130],
+  barricade: ['Water barrier', [1.91, 0.912, 0.586], 182, 0.078],
   bicycle: ['Bicycle', [0.62, 1.088, 1.76], 14.2, 0.13],
   icecream: ['Ice cream cone', [0.157, 0.293, 0.157], 0.194, 0.06],
   volleyball: ['Volleyball', [0.21, 0.21, 0.21], 0.27, 0.73],
@@ -39,6 +40,11 @@ export const props = {
 const piece = (dim, offset = [0, 0, 0], weight = 1) => ({ dim, offset, weight });
 export function shapes(kind, d, streetName) {
   switch (kind) {
+    case 'barricade':
+      return [
+        piece([1.91, 0.301, 0.586], [0, -0.303, 0], 0.54),
+        piece([1.854, 0.613, 0.283], [0, 0.15, 0], 0.46),
+      ];
     case 'bicycle':
       // Two narrow wheels, frame, saddle and bars. A deployed kickstand
       // props the frame up until hit or lifted, and can tip either way.

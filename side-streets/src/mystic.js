@@ -197,8 +197,8 @@ function mainStreet(s) {
     [
       -1,
       [
-        3057, 3064, 3071, -3078, 3085, 3092, 3170, 3177.2, 3206, 3213, 3220, -3227, 3234, 3241, 3248,
-        3255, -3286.9, 3294, 3301.1, 3308.2, 3315.3, -3322.4, 3477, -3484, 3491,
+        3057, 3064, 3071, -3078, 3085, 3092, 3128.2, 3135.9, 3170, 3177.2, 3206, 3213, 3220, -3227,
+        3234, 3241, 3248, 3255, -3286.9, 3294, 3301.1, 3308.2, 3315.3, -3322.4, 3477, -3484, 3491,
       ],
     ],
     [
@@ -213,11 +213,11 @@ function mainStreet(s) {
   parking(s, water, 1, [4006, 4013, -4020]);
   signs(s, main, water);
   bankSquare(s, main, water);
-  for (const [kind, u, k] of [
+  for (const [kind, u, k, color] of [
     ['bin', 3128, -1],
     ['hydrant', 3154, -1],
     ['bin', 3171.8, 1],
-    ['hydrant', 3183, 1],
+    ['hydrant', 3183, 1, 0xe8a53d],
     ['bin', 3196, -1],
     ['bench', 3201, -1],
     ['hydrant', 3210, 1],
@@ -238,7 +238,7 @@ function mainStreet(s) {
     ['bench', 3479, 1],
   ]) {
     const { p, yaw } = main(u, k * 5.987);
-    s.prop(kind, p, yaw + (k > 0 ? Math.PI : 0));
+    s.prop(kind, p, yaw + (k > 0 ? Math.PI : 0), color ? { color } : undefined);
   }
   // Strollers turn at the end of each block. They never need to walk
   // through shop glazing, or stand between a rising bridge and the gates.

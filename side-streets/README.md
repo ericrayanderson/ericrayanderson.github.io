@@ -30,10 +30,10 @@ Pause with **M**, **Esc**, **Start** or the small radar map. Choose **Jobs** for
 
 | Stop | What to look for |
 | --- | --- |
-| [Groton Long Point Casino](https://ericrayanderson.github.io/side-streets/?visit=casino) | The Beach Road clubhouse with twin gables, a screened porch, bicycles, blue crossings and floating boats by the slips |
+| [Groton Long Point Casino](https://ericrayanderson.github.io/side-streets/?visit=casino) | Cross Beach Road at the blue stripes, walk between the bicycle racks to the screened porch, then follow the side terrace to the boats. |
 | [The Fisherman](https://ericrayanderson.github.io/side-streets/?visit=fisherman) | Striped awning, bar and waterside dining terrace |
 | [Esker Point Beach](https://ericrayanderson.github.io/side-streets/?visit=esker) | Changing rooms, picnic grove, sand courts and volleyballs to pick up and throw |
-| [Downtown Mystic](https://ericrayanderson.github.io/side-streets/?visit=mystic) | West Main storefronts, Central Hall and the brick block by Steamboat Wharf. Walk uphill toward Mystic Pizza and the church steeple. |
+| [Downtown Mystic](https://ericrayanderson.github.io/side-streets/?visit=mystic) | Walk east past Central Hall and the brick block by Steamboat Wharf. Head west past the fountain at Water Street for Mystic Pizza and the church steeple. |
 | [Mystic Drawbridge Ice Cream](https://ericrayanderson.github.io/side-streets/?visit=icecream) | Open the front door, pick up a cone and eat it. |
 | [Mystic River Bascule Bridge](https://ericrayanderson.github.io/side-streets/?visit=bridge) | Approach a yellow **Lift** station on foot and use the main action. The gates close, the span rises, then the road reopens. Wait for traffic and walkers to clear the span. |
 

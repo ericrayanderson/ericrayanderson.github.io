@@ -629,7 +629,7 @@ function drawCottage(m, e, far, rnd) {
     m.box(0x8b6b58, span * 0.281, h + pitch * 0.71, length * 0.189, 0.816, pitch * 0.73, 0.773);
     m.box(0x664e44, span * 0.281, h + pitch * 1.06, length * 0.189, 0.921, 0.17, 0.854);
   }
-  if (across && w > 8.2 && pitch > 2.27) {
+  if (!e.shedDormer && across && w > 8.2 && pitch > 2.27) {
     m.at(p, yaw);
     const large = e.seed % 3 === 1;
     for (const x of large ? [0] : [-w * 0.23, w * 0.23]) {

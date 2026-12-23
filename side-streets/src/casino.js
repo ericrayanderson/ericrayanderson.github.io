@@ -1,6 +1,6 @@
 import { local, random, v } from './math.js';
 import { axis, shade } from './model.js';
-import { hydrangea } from './plants.js';
+import { hydrangea, maple } from './plants.js';
 import { landmark, rail, gable } from './landmarks.js';
 import { sunshade, pier, skiff } from './shore.js';
 
@@ -16,6 +16,10 @@ const gray = 0xc1c7c5,
   slate = 0x3e5465,
   right = Math.PI / 2;
 const yaw = 0.90575;
+// The gabled end and the large decks face the parking lot. Rotate the
+// doorway and swap width and depth to keep the same building corners.
+const cornerYaw = -2.1776 + right;
+const cedarYaw = 2.2985 - right;
 const front = v(-80.95, 0, 455.79);
 const at = local(front, yaw);
 
@@ -81,6 +85,12 @@ export function casinoPaving() {
       [18.485, 39.156],
       [-18.435, 40.491],
       [-23.225, 36.824],
+    ],
+    [
+      [46.173, 15.971],
+      [54.327, 16.664],
+      [53.997, 27.154],
+      [45.395, 25.678],
     ],
     [
       [18.16, 18.34],
@@ -314,25 +324,32 @@ function waterside(s, b) {
 // The two balconies frame the view looking east at the crossing.
 // Keep the original cottage shells and working doors underneath.
 function beachRoad(s, b) {
-  const { pt, detail, box } = b;
-  const wine = 0x843c2b;
-  const corner = landmark(s, v(-41.6, 0.009, 455.4), -2.1776, 163);
+  const { pt, detail, box, prop } = b;
+  const wine = 0x6c3527;
+  const corner = landmark(s, v(-41.6, 0.009, 455.4), cornerYaw, 168);
+  const frontZ = 4.55; // half the long side of the original footprint
   for (const [y, w, d] of [
-    [2.776, 9.284, 1.85],
+    [2.776, 9.884, 1.85],
     [5.542, 4.432, 1.369],
   ]) {
-    corner.box(wine, 0, y, 3.83 + d / 2, w, 0.177, d);
-    rail(corner, 0, 3.766 + d, w - 0.085, 0, wine, 0.961, y + 0.089, 0.148);
+    const top = y + 0.089;
+    corner.box(wine, 0, y, frontZ + d / 2, w, 0.177, d);
+    rail(corner, 0, frontZ + d - 0.064, w - 0.085, 0, wine, 0.961, top, 0.148);
     for (const k of [-1, 1]) {
-      rail(corner, k * (w / 2 - 0.076), 3.86 + d / 2, d - 0.14, right, wine, 0.963, y + 0.089, 0.146);
-      corner.box(white, k * (w / 2 - 0.296), y - 1.381, 3.592 + d, 0.147, 2.736, 0.151);
+      const post = k * (w / 2 - 0.115);
+      if (y > 5 || k > 0) rail(corner, post, frontZ + d / 2, d - 0.102, right, wine, 0.963, top, 0.146);
+      corner.box(white, post, y - 1.381, frontZ + d - 0.18, 0.147, 2.736, 0.151);
     }
   }
+  // The lower deck wraps around the side facing the Casino.
+  corner.box(wine, -4.396, 2.776, 0, 1.093, 0.177, 9.1);
+  rail(corner, -4.837, 0.832, 10.591, right, wine, 0.961, 2.865, 0.148);
+  for (const z of [-4.369, -0.075, 4.277]) corner.box(white, -4.836, 1.358, z, 0.147, 2.717, 0.151);
   corner.detail((m) => {
-    m.box(wine, 0, 6.601, 4.032, 1.809, 2.049, 0.166);
-    for (const k of [-1, 1]) m.box(slate, 0.391 * k, 6.662, 4.143, 0.626, 1.662, 0.079);
+    m.box(0x983d30, 0, 6.601, frontZ + 0.202, 1.809, 2.049, 0.166);
+    for (const k of [-1, 1]) m.box(slate, 0.391 * k, 6.662, frontZ + 0.299, 0.626, 1.662, 0.079);
   });
-  const side = landmark(s, v(-57.1, 0.009, 408.2), 2.2985 - right, 155);
+  const side = landmark(s, v(-57.1, 0.009, 408.2), cedarYaw, 155);
   side.box(0x938374, 0, 0.282, 7.342, 9.538, 0.579, 2.194);
   side.box(0x635547, 0, 3.517, 7.335, 9.932, 0.18, 2.627, axis(0.117));
   for (const k of [-1, 1]) {
@@ -345,11 +362,80 @@ function beachRoad(s, b) {
     side.box(0xb6ab98, 0, h / 2, 8.576 + j * 0.296, 2.19, h, 0.305);
   }
   side.detail((m) => {
+    // The shed dormer spans the roof above the porch on Beach Road.
+    const cedar = 0x634333;
+    m.box(cedar, 0, 6.557, 3.696, 7.617, 2.817, 3.918);
+    m.box(roof, 0, 8.342, 3.483, 8.048, 0.192, 5.262, axis(0.163));
+    m.box(white, 0, 7.872, 5.983, 8.106, 0.177, 0.213);
+    for (const k of [-1, 1]) {
+      const x = 3.809 * k;
+      m.face(cedar, [x, 8.663, 0.762], [x, 7.887, 5.65], [x, 5.211, 5.65], [x, 5.211, 0.762]);
+      m.box(white, 2.37 * k, 6.759, 5.718, 1.691, 1.554, 0.148);
+      for (const i of [-1, 1]) {
+        m.box(slate, 2.37 * k + i * 0.391, 6.753, 5.812, 0.695, 1.359, 0.068);
+        m.box(white, 2.37 * k + i * 0.391, 6.759, 5.865, 0.696, 0.052, 0.038);
+      }
+      m.box(white, 3.767 * k, 6.782, 5.744, 0.133, 2.072, 0.169);
+    }
+    m.box(white, 0, 3.355, 8.635, 10.057, 0.184, 0.185);
+    m.box(white, 0, 3.006, 8.275, 9.641, 0.17, 0.127);
+    m.box(0x75523b, -3.517, 8.394, 0.513, 0.826, 2.572, 0.911);
+    m.box(0x65412a, -3.517, 9.627, 0.513, 0.97, 0.184, 1.059);
     const rnd = random(41);
     for (const k of [-1, 1])
       for (let j = 0; j < 4; j++) hydrangea(m, (1.742 + j * 0.919) * k, 9.32, rnd, 0.865);
   });
 
+  const verge = landmark(s, pt(35.137, 0.004, 18.755), yaw + 0.114, 117);
+  verge.box(0x57672e, 0, 0.317, 0, 6.801, 0.655, 1.261);
+  verge.detail((m) => {
+    const rnd = random(998);
+    for (let j = -3; j <= 3; j++) {
+      m.blob(0x557338, j * 0.918, 0.526, 0.128, 0.84, 0.491, 0.656);
+      for (let i = 0; i < 6; i++)
+        m.blob(
+          rnd.pick([0xcb6359, 0xfef1a6, 0xec8f4b]),
+          j * 0.918 + rnd.range(-0.44, 0.44),
+          rnd.range(0.661, 0.832),
+          rnd.range(-0.553, -0.276),
+          0.127,
+          0.138,
+          0.132
+        );
+    }
+  });
+  const driveway = pt(50.266, 0, 23.848);
+  s.geo.parking.push([driveway.x, driveway.z, yaw - 0.14]);
+  for (const [x, z, h] of [
+    [32.418, 24.067, 5.468],
+    [58.59, 23.94, 6.828],
+    [27.571, 40.387, 6.958],
+  ]) {
+    const tree = landmark(s, pt(x, 0, z), yaw, 158);
+    tree.box(null, 0, h * 0.257, 0, h * 0.078, h * 0.586, h * 0.078);
+    tree.detail((m) => maple(m, h, 0x546839, random(Math.floor(x * 10)), true));
+  }
+  // The passage from the boat slips opens onto a bend in Beach Road.
+  for (const x of [19.314, 21.411]) prop('barricade', x, 0.038, 8.967 - (x - 19.314) * 0.156, 0.156);
+  prop('flag', 29.657, 0.019, 21.487, -0.46);
+  const curb = landmark(s, pt(13.246, 0, 21.248), yaw + 0.179, 101);
+  curb.box(0xb0a999, 0, 0.11, 0, 7.556, 0.225, 1.664);
+  curb.box(0x515f33, 0, 0.482, 0, 7.116, 0.584, 1.334);
+  curb.detail((m) => {
+    const rnd = random(2854);
+    for (let j = -3; j <= 3; j++) {
+      const x = j * 1.019;
+      m.blob(rnd.pick([0x50642e, 0x607738, 0x455e25]), x, 0.692, -0.102, 0.822, 0.632, 0.766);
+      if (j % 2 === 0) hydrangea(m, x, -0.473, rnd, 0.788);
+    }
+  });
+  detail((m) => {
+    // Cast iron access cover on the approach, beside the yellow stripe.
+    m.tube(0x393d3d, -11.413, 0.036, 17.478, 0.367, 0.011, 20);
+    m.tube(0x545552, -11.413, 0.045, 17.478, 0.326, 0.008, 20);
+    for (let i = -3; i <= 3; i++)
+      m.box(0x373a39, -11.413 + 0.072 * i, 0.051, 17.478, 0.024, 0.006, 0.458 - 0.014 * i * i);
+  });
   // West of the side street, a row of angled bays faces the lane to
   // the slips. The two outer bays are hatched for pedestrian access.
   const lane = landmark(s, pt(37.013, 0, -42.42), yaw - 1.975, 143);
@@ -373,7 +459,7 @@ function beachRoad(s, b) {
   s.fix(v(pole.x, 4.65, pole.z), [0.284, 9.3, 0.284], yaw);
   s.art('utility', pole, yaw - right);
   const far = s.decor.find((d) => d.kind === 'utility' && d.p.distanceTo(pt(59.72, 0, 18.44)) < 0.72);
-  for (const to of [pt(18.145, 0, 8.581), far?.p]) {
+  for (const to of [pt(17.984, 0, 8.581), far?.p]) {
     if (!to) continue;
     const a = Math.atan2(pole.x - to.x, pole.z - to.z);
     s.art('lines', pole, a, { len: to.distanceTo(pole), dy: to.y - pole.y });
@@ -431,7 +517,7 @@ function forecourt(s, b) {
   }
   // The overhead line follows the curb between the two planted islands.
   const p0 = pt(-23.769, 0, 9.763),
-    p1 = pt(18.145, 0, 8.581);
+    p1 = pt(17.984, 0, 8.581);
   const along = yaw - Math.PI / 2 + 0.0282;
   for (const p of [p0, p1]) {
     s.fix(v(p.x, 4.65, p.z), [0.29, 9.3, 0.29], along);
@@ -440,13 +526,15 @@ function forecourt(s, b) {
   s.art('lines', p0, along, { len: p0.distanceTo(p1), dy: 0 });
   const rnd = random(689);
   for (const k of [-1, 1]) {
-    box(0xaaa596, k * 16.587, 0.108, 9.766 - k * 1.274, 4.95, 0.224, 1.94);
-    box(0x57483a, k * 16.587, 0.218, 9.766 - k * 1.274, 4.62, 0.101, 1.623);
+    const center = k < 0 ? -25.897 : 15.512,
+      depth = k < 0 ? 7.225 : 8.492;
+    box(0xaaa596, center, 0.108, depth, 4.95, 0.224, 1.94);
+    box(0x57483a, center, 0.218, depth, 4.62, 0.101, 1.623);
     for (let i = 0; i < 5; i++) {
-      const x = k * 16.587 + (i - 2) * 0.897,
-        z = 9.773 - k * 1.274;
+      const x = center + (i - 2) * 0.897,
+        z = depth;
       box(null, x, 0.435, z, 0.69, 0.53, 0.86);
-      detail((m) => hydrangea(m, x, z, random(812 + i + 6 * k), 0.69));
+      detail((m) => hydrangea(m, x, z, random(812 + i + 6 * k), k < 0 ? 1.234 : 0.854));
     }
   }
   detail((m) => {
@@ -489,13 +577,13 @@ function forecourt(s, b) {
   s.stops.cash = pt(-12.157, 0.069, 6.796);
   const p = pt(15.61, 0, 3.498);
   s.geo.parking.push([p.x, p.z, yaw]);
-  for (const x of [-8.348, 11.417]) {
+  for (const x of [-3.518, 11.417]) {
     const q = s.net.nearest(pt(x, 0, 16.339), true);
     q.blue = true;
     q.side = Math.sign(Math.sin(q.edge.yaw - yaw));
-    q.apron = x < 0 ? 10.248 : 6.332;
+    q.apron = x < 0 ? 6.723 : 6.332;
     s.crossings.push(q);
-    if (x > 0) s.prop('crossing', local(v(q.x, 0, q.z), q.edge.yaw)(0, 0.023, 2.463), q.edge.yaw);
+    if (x < 0) s.prop('crossing', local(v(q.x, 0, q.z), q.edge.yaw)(0, 0.023, 2.463), q.edge.yaw);
   }
   return pt(0.15, 0.07, 4.431);
 }
@@ -504,8 +592,39 @@ function forecourt(s, b) {
 // dark red shutters directly across Beach Road.
 export const beachColors = new Map([
   ['-73.1,408', { color: 0xc7c5b5, accent: 0x707676, roof: 0x4b4a45 }],
-  ['-57.1,408.2', { color: 0x714331, accent: 0xe7dfd2, roof: 0x454241 }],
-  ['-41.6,455.4', { color: 0xf5efe1, accent: 0x95342b, roof: 0x453b33, across: false }],
+  [
+    '-57.1,408.2',
+    {
+      color: 0x604133,
+      accent: 0xefe7d4,
+      roof: 0x43413f,
+      yaw: cedarYaw,
+      w: 9.6,
+      d: 12.5,
+      across: true,
+      h: 5.227,
+      pitch: 3.773,
+      shedDormer: true,
+      porch: false,
+      veranda: false,
+      flower: false,
+    },
+  ],
+  [
+    '-41.6,455.4',
+    {
+      color: 0xf5efe1,
+      accent: 0x8b352a,
+      roof: 0x453b33,
+      yaw: cornerYaw,
+      w: 7.7,
+      d: 9.1,
+      across: false,
+      porch: false,
+      veranda: false,
+      flower: false,
+    },
+  ],
   ['-26.1,448.4', { color: 0xd0d6d6, accent: 0x415166, roof: 0x4f535a }],
 ]);
 

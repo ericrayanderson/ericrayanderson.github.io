@@ -564,7 +564,11 @@ def features():
                 continue
             density = sum(cover(x + u, z + v) == 2 for u, v in [(5, 0), (-5, 0), (0, 5), (0, -5)])
             low = 5.9 + density * 1.34
-            trees.append([*xy((x, z)), round(rand.uniform(low, low + 5.54), 1)])
+            height = round(rand.uniform(low, low + 5.54), 1)
+            # The planted verge east of the Casino has low evergreens.
+            if -43 < x < -33 and 431.2 < z < 441.2:
+                height = min(height, 3.6)
+            trees.append([*xy((x, z)), height])
     rand = Random(762)
     # Parked coupes are game props. Choose paved rectangles with a clear
     # margin from all walls and walkways, in the same frame as the facade.
