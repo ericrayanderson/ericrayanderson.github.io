@@ -7,7 +7,7 @@ the game's water level, solid bridge decks, house pads and driveable grades.
 from io import BytesIO
 import json
 import numpy as np
-from PIL import Image
+import tifffile
 from scipy import ndimage as ndi
 from shapely import contains_xy, union_all, prepare
 from shapely.geometry import Polygon, LineString
@@ -40,7 +40,7 @@ def sample():
             f="image",
         ),
     )
-    dem = np.array(Image.open(BytesIO(raw)))
+    dem = tifffile.imread(BytesIO(raw))
     if dem.shape != size[::-1] or not np.isfinite(dem).all() or dem.max() > 32 or dem.min() < -20:
         raise ValueError("Check the source survey and extent.")
     return dem

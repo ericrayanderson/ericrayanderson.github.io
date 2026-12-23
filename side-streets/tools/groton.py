@@ -1,6 +1,6 @@
 """Rebuild the bundled Groton Long Point geography. No map service is used in play.
 
-Python 3.11+, pip install shapely==2.2.0 pyshp==3.2.0 requests pillow
+Python 3.12, pip install -r tools/requirements.txt
 The Census Bureau's TIGER/Line 2024 files are public domain. Connecticut GIS
 Office's 2023 building outlines and impervious surface layers are CC0.
 Only shapes, road names, and surface types are requested. No parcel records,
@@ -238,7 +238,8 @@ def canopy():
     # NOAA C-CAP 2016 high-resolution land-cover classes via UConn CLEAR.
     # Read only the categorical values. The appearance and height of the
     # trees are procedural. ArcGIS returns geographic cells 1e-5 degrees wide.
-    from PIL import Image
+    import numpy as np
+    import png
 
     raw = cached(
         "landcover.png",
@@ -253,22 +254,27 @@ def canopy():
             transparent="true",
         ),
     )
-    image = Image.open(BytesIO(raw)).convert("RGB")
-    west, _, _, north = map(float, EXTENT.split(","))
+    width, height, rows, _ = png.Reader(bytes=raw).asRGBA8()
+    if (width, height) != (2270, 1990):
+        raise ValueError("Check C-CAP map resolution.")
+    # ArcGIS png32 uses the RGB class colours even for transparent cells.
+    data = b"".join(bytes(row) for row in rows)
+    rgb = np.frombuffer(data, dtype=np.uint8).reshape(height, width, 4)[:, :, :3]
     wood = {(6, 159, 57), (0, 91, 91)}
     scrub = {(108, 108, 0), (241, 108, 0), (108, 0, 108)}
-    if image.size != (2270, 1990) or not any(c in wood for _, c in (image.getcolors(256) or [])):
-        raise ValueError("Check C-CAP map resolution and class colours.")
-    pixels = image.load()
+    classes = np.zeros((height, width), dtype=np.uint8)
+    for kind, colours in [(1, scrub), (2, wood)]:
+        for colour in colours:
+            classes[np.all(rgb == colour, axis=2)] = kind
+    # A resampled map has blended colours instead of a class palette.
+    palette = np.unique(rgb.reshape(-1, 3), axis=0)
+    if len(palette) > 256 or not np.any(classes == 2):
+        raise ValueError("Check C-CAP class colours.")
+    west, _, _, north = map(float, EXTENT.split(","))
 
     def cover(x, z):
         i, j = int((CX + x / DX - west) * 1e5), int((north - CY + z / DY) * 1e5)
-        value = pixels[i, j]
-        if value in wood:
-            return 2
-        if value in scrub:
-            return 1
-        return 0
+        return int(classes[j, i])
 
     return cover
 
