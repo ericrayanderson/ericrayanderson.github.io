@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import R from '@dimforge/rapier3d-compat';
 import { Game } from '../src/game.js';
 import { distance } from '../src/math.js';
+import { carYaw } from '../src/vehicle.js';
 
+const laps = Number(process.env.LAPS ?? 1);
+assert.ok(Number.isSafeInteger(laps) && laps > 0, 'LAPS must be a positive integer');
 await R.init();
 const sim = new Game();
 try {
@@ -17,7 +20,8 @@ try {
     prev = sim.position();
   let worst = 0;
   console.log(route.length + ' samples, starting at ' + start);
-  while (advanced < route.length && sim.time < 600) {
+  let completed = 0;
+  while (advanced < laps * route.length && sim.time < laps * 600) {
     const last = trip.i;
     sim.step();
     const p = sim.position();
@@ -27,10 +31,21 @@ try {
     advanced += delta;
     totalDistance += distance(p, prev);
     prev = p;
+    if (advanced >= (completed + 1) * route.length) {
+      completed++;
+      console.log(
+        'Lap',
+        completed,
+        'at',
+        sim.time.toFixed(1) + 's,',
+        sim.world.colliders.len(),
+        'colliders'
+      );
+    }
     const d = distance(p, route[trip.i]);
     worst = Math.max(worst, d);
     if (sim.ticks % 90 === 0 || !sim.tour) {
-      const name = sim.net.nearest(p).edge.name;
+      const name = sim.net.streetName(p, carYaw(sim.own), street);
       if (street !== name || sim.ticks % 1800 === 0 || trip.blocked > 1) {
         console.log(
           Math.round(sim.time) + 's',
@@ -48,7 +63,8 @@ try {
     assert.ok(sim.tour, 'The car stopped near ' + p.x + ', ' + p.z);
     assert.ok(Math.abs(delta) < 8 && d < 5.25, 'The car left its lane near ' + p.x + ', ' + p.z);
   }
-  assert.ok(advanced >= route.length && totalDistance > 3200);
+  assert.equal(completed, laps);
+  assert.ok(totalDistance > laps * 3200);
   assert.equal(sim.own.health, 100);
   assert.equal(sim.heat, 0);
   console.log(

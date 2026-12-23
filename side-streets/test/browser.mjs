@@ -30,9 +30,11 @@ try {
     url = 'http://127.0.0.1:' + server.address().port + '/side-streets/';
   }
   const mobile = fixture === 'touch' || fixture === 'pad';
-  const phone = process.env.ORIENTATION === 'portrait' ? 'iPhone 13' : 'iPhone 13 landscape';
+  const model = process.env.TABLET === '1' ? 'iPad Pro 11' : 'iPhone 13';
+  const device = process.env.ORIENTATION === 'portrait' ? model : model + ' landscape';
+  if (mobile) assert.ok(devices[device], 'Missing device profile for ' + device);
   const page = await browser.newPage(
-    mobile ? { ...devices[phone], deviceScaleFactor: 1 } : { viewport: { width: 950, height: 560 } }
+    mobile ? { ...devices[device], deviceScaleFactor: 1 } : { viewport: { width: 950, height: 560 } }
   );
   const errors = [];
   page.on('pageerror', (err) => {
@@ -84,9 +86,11 @@ try {
       { timeout: 15000 }
     );
   }
-  if (scenario === 'link') {
+  if (scenario === 'link' || scenario === 'routes') {
     const direct = new URL(url);
-    direct.searchParams.set('tour', '1');
+    direct.searchParams.delete('tour');
+    direct.searchParams.delete('home');
+    direct.searchParams.set(scenario === 'routes' ? 'home' : 'tour', '1');
     url = direct.href;
   }
   await page.goto(url, { waitUntil: 'load', timeout: 90000 });
@@ -96,7 +100,44 @@ try {
       getComputedStyle(document.querySelector('.keyart')).backgroundImage.includes('data:image/webp')
     )
   );
-  if (scenario === 'tour' || scenario === 'link') {
+  if (scenario === 'routes') {
+    const ready = async () => {
+      await page.locator('#hud').waitFor({ state: 'visible', timeout: 55000 });
+    };
+    const title = async () => {
+      await press(9, 'Escape', '#pause');
+      await page.locator('#map').waitFor();
+      await page.locator('#quit').click();
+      await page.locator('#title').waitFor();
+      assert.equal(await page.textContent('#start span'), 'Resume');
+      assert.ok(await page.locator('#tour').isVisible());
+    };
+    const switchStart = async (label, param) => {
+      assert.equal(await page.textContent('#tour span'), label);
+      if (fixture === 'touch') await page.tap('#tour');
+      else await page.click('#tour');
+      await page.waitForURL((u) => u.searchParams.get(param) === '1', { timeout: 55000 });
+      await ready();
+    };
+    await ready();
+    await waitLabel('Lift');
+    await press(3, 'e', '#use');
+    await waitLabel('Drop');
+    await title();
+    await page.locator('#start').click();
+    await ready();
+    await waitLabel('Drop');
+    await title();
+    await switchStart('Scenic Drive', 'tour');
+    assert.equal(await page.textContent('#jobName'), 'Scenic drive');
+    assert.equal(await page.textContent('#street'), 'East Shore Ave');
+    await press(3, 'e', '#use');
+    await waitLabel('Exit');
+    await title();
+    await switchStart('Start at home', 'home');
+    assert.equal(await page.textContent('#jobStep'), 'Pick up the parcel');
+    await waitLabel('Lift');
+  } else if (scenario === 'tour' || scenario === 'link') {
     if (scenario === 'tour') {
       if (fixture === 'pad') {
         await press(13, 'ArrowDown');
@@ -197,7 +238,7 @@ try {
     }
   }
   assert.deepEqual(errors, []);
-  console.log('Passed', browserType.name(), fixture, scenario, url);
+  console.log('Passed', browserType.name(), mobile ? device : 'desktop', fixture, scenario, url);
 } finally {
   if (server) server.close();
   await browser.close();

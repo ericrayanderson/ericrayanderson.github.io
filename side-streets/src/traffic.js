@@ -3,7 +3,7 @@ import { v, vec, front, rotate, clamp, heading, wrap, distance, damp } from './m
 import { site, elevation, lift, roadRotation } from './elevation.js';
 import { shoreLoop, harborLoop, beachLoop, scenicLoop } from './groton.js';
 import { circuitThrough } from './streets.js';
-import { carYaw } from './vehicle.js';
+import { carYaw, wheelbase } from './vehicle.js';
 
 function circuit(x, z, rx, rz, radius) {
   const points = [];
@@ -195,40 +195,69 @@ export function scenicRoute(s) {
   return null;
 }
 
+// Measure clearance from the front bumper. Through a tight bend a straight
+// sweep can hit the post on the far curb and miss the lane we are turning
+// into. Follow the rear axle's arc and sweep the bumper in short chords.
+// Rapier returns distance along the road because each chord is traversed
+// in the same amount of time as its length of rear-axle travel.
+function clearAhead(s, car, p, yaw) {
+  const speed = Math.max(0, car.speed);
+  const look = 3.25 + speed * 0.59 + speed ** 2 / 14;
+  const curvature =
+    s.geo && speed < 8 && Math.abs(car.steer) > 0.12 ? Math.tan(car.steer) / wheelbase : 0;
+  const steps = curvature ? Math.ceil(look / 1.6) : 1;
+  const span = look / steps;
+  const reach = s.geo ? 2.64 : 2.813;
+  const f = front(yaw);
+  const rear = p.clone().addScaledVector(f, -wheelbase / 2);
+  let bumper = p.clone().addScaledVector(f, reach);
+  const height = s.geo ? p.y - elevation(p.x, p.z) : 0;
+  if (s.geo) bumper.y = elevation(bumper.x, bumper.z) + height;
+  const obstacle = (col) => col.isEnabled() && s.surfaces.get(col.handle) !== 'ground';
+  for (let k = 0; k < steps; k++) {
+    const mid = yaw + curvature * (k + 0.5) * span;
+    rear.addScaledVector(front(mid), span);
+    const nose = rear
+      .clone()
+      .addScaledVector(front(mid + (curvature * span) / 2), reach + wheelbase / 2);
+    if (s.geo) nose.y = elevation(nose.x, nose.z) + height;
+    const direction = nose.clone().sub(bumper).divideScalar(span);
+    const hit = s.world.castShape(
+      bumper,
+      rotate(mid),
+      direction,
+      corridor,
+      0,
+      span,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      car.body,
+      obstacle
+    );
+    if (hit) return k * span + hit.time_of_impact;
+    bumper = nose;
+  }
+  return Infinity;
+}
+
 export function steerTraffic(s, car, dt, traffic = car.traffic) {
   if (!traffic || (car === s.riding && traffic !== s.tour)) return;
   const { route, i } = traffic;
   const p = vec(car.body.translation());
   const yaw = carYaw(car);
-  const f = front(yaw);
   const [index, target] = along(route, p, i, 5);
   traffic.i = index;
   const angle = wrap(yaw - heading(target.clone().sub(p)));
   const turn = wrap(heading(route[next(route, index, 11)].clone().sub(target)) - yaw);
-  const sense = p.clone().addScaledVector(f, 2.813);
-  // A real swept box keeps traffic from driving through a stopped car, a
-  // pedestrian, or furniture left on the roadway.
-  let safe = 3.25 + Math.max(0, car.speed) * 0.59 + car.speed ** 2 / 14;
-  let obstruction = s.world.castShape(
-    sense,
-    rotate(yaw),
-    f,
-    corridor,
-    0,
-    safe,
-    true,
-    undefined,
-    undefined,
-    undefined,
-    car.body,
-    // The horizontal sweep sees the pavement ahead on an uphill road.
-    // Keep kerbs, walls, props and other traffic in the sweep.
-    (col) => col.isEnabled() && s.surfaces.get(col.handle) !== 'ground'
+  const clearance = clearAhead(s, car, p, yaw);
+  const turnSpeed = clamp(
+    traffic.speed / (1 + Math.abs(turn) * 1.55),
+    s.geo ? 4.1 : 5.8,
+    traffic.speed
   );
-  const turnSpeed = clamp(traffic.speed / (1 + Math.abs(turn) * 1.55), 5.8, traffic.speed);
-  const desired = obstruction
-    ? clamp((obstruction.time_of_impact - 2) * 1.21, 0, turnSpeed)
-    : turnSpeed;
+  const desired = clamp((clearance - 2) * 1.21, 0, turnSpeed);
   const error = desired - car.speed;
   car.command = {
     steer: clamp(angle * 1.74, -1, 1),

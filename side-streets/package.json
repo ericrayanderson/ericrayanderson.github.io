@@ -1,7 +1,7 @@
 {
   "name": "side-streets",
   "description": "A physics-based driving and exploration game set in Groton Long Point and Briar Glen.",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "type": "module",
   "license": "MIT",

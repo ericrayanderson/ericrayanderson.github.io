@@ -84,6 +84,24 @@ export class StreetNetwork {
     if (!match || match.dist > 9) search(this.edges);
     return match;
   }
+  // A car crossing a side street can be closer to its centerline for a
+  // few frames. At intersections prefer the street parallel to the car,
+  // independent of which way the player has turned the camera.
+  streetName(p, yaw, previous) {
+    if (yaw == null) return this.nearest(p).edge.name;
+    let name,
+      best = Infinity;
+    for (const edge of this.local(p)) {
+      const { dist } = project(p, edge);
+      if (dist > edge.width * 0.5 + 0.25) continue;
+      const score = dist + 4 * Math.sin(edge.yaw - yaw) ** 2 - (edge.name === previous ? 1.4 : 0);
+      if (score < best) {
+        best = score;
+        name = edge.name;
+      }
+    }
+    return name ?? this.nearest(p).edge.name;
+  }
   // Project start and finish to the actual segments so a destination halfway
   // down a block never sends the player to the next intersection and back.
   route(from, to, wide = false) {

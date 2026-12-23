@@ -1,14 +1,17 @@
 import { test } from 'node:test';
+import { Scene, Matrix4 } from 'three';
+import { effects } from '../src/effects.js';
 import assert from 'node:assert/strict';
 import R from '@dimforge/rapier3d-compat';
 import { site, lift, elevation, roadRotation } from '../src/elevation.js';
 import { Game } from '../src/game.js';
 import { shoreMix } from '../src/sound.js';
-import { v, vec, up, down, local, distance, heading, rotate } from '../src/math.js';
+import { v, vec, up, down, local, distance, heading, rotate, front, stepTime } from '../src/math.js';
 import { findFocus, seatPlayer } from '../src/player.js';
 import { resetCar } from '../src/vehicle.js';
+import { steerTraffic } from '../src/traffic.js';
 import { toggleDoor } from '../src/objects.js';
-import { shoreLoop, harborLoop, beachLoop, scenicLoop } from '../src/groton.js';
+import { scenicLoop } from '../src/groton.js';
 import { circuitThrough } from '../src/streets.js';
 
 await R.init();
@@ -81,6 +84,35 @@ test('the Point has a single connected street network with pavement under every 
   }
 });
 
+test('the minimap keeps the current street across side roads and changes when the driver turns', (t) => {
+  const { net } = point(t);
+  const junction = v(425, 0, -235);
+  for (const yaw of [0, Math.PI]) {
+    assert.equal(net.streetName(junction, yaw), 'East Shore Avenue');
+  }
+  assert.equal(net.streetName(junction, Math.PI / 2, 'East Shore Avenue'), 'North Street');
+  const lane = circuitThrough(net, scenicLoop);
+  const labels = [];
+  for (let i = 0; i < lane.length; i++) {
+    const yaw = heading(lane[(i + 2) % lane.length].clone().sub(lane.at(i - 2)));
+    const name = net.streetName(lane[i], yaw, labels.at(-1));
+    if (name !== labels.at(-1)) labels.push(name);
+  }
+  // This path crosses a number of side streets and curves through a
+  // four-way junction at East Shore, Cross Street and Beach Road.
+  assert.deepEqual(labels, [
+    'Duryea Drive',
+    'Groton Long Point Road',
+    'East Shore Avenue',
+    'South Shore Avenue',
+    'West Shore Avenue',
+    'Beach Road',
+    'Sound Breeze Avenue',
+    'Island Avenue',
+    'Duryea Drive',
+  ]);
+});
+
 test('the coupe clears the traffic and scenic circuits, including parked vehicles, signs and fences', (t) => {
   const s = point(t, true);
   // Parked cars should touch sloping driveways at each tyre, including
@@ -129,8 +161,10 @@ test('the coupe clears the traffic and scenic circuits, including parked vehicle
       }
     }
   }
-  for (const via of [shoreLoop, harborLoop, beachLoop, scenicLoop]) {
-    const path = circuitThrough(s.net, via);
+  const routes = new Set(s.cars.filter((car) => car.traffic).map((car) => car.traffic.route));
+  routes.add(circuitThrough(s.net, scenicLoop));
+  assert.equal(routes.size, 7);
+  for (const path of routes) {
     for (const [i, p] of path.entries()) {
       const yaw = heading(path[(i + 1) % path.length].clone().sub(p));
       const hit = s.world.intersectionWithShape(
@@ -146,6 +180,62 @@ test('the coupe clears the traffic and scenic circuits, including parked vehicle
       if (hit) assert.fail('Blocked on ' + s.net.nearest(p).edge.name + ' near ' + p.x + ', ' + p.z);
     }
   }
+});
+
+test('traffic rounds the sharp left onto North Street without waiting for a post on the curb', (t) => {
+  const s = point(t, true);
+  const beyond = v(177, 0, -205);
+  const car = s.cars.find((c) => c.traffic?.route.some((p) => distance(p, beyond) < 2));
+  const traffic = car.traffic,
+    lane = traffic.route;
+  const corner = lane.findIndex((p) => distance(p, v(150, 0, -199)) < 1);
+  assert.ok(corner >= 0);
+  const i = (corner + lane.length - 29) % lane.length;
+  const p = lane[i],
+    yaw = heading(lane[(i + 1) % lane.length].clone().sub(p));
+  traffic.i = i;
+  resetCar(car, site(p.x, 0.63, p.z), yaw);
+  car.body.setRotation(roadRotation(p, yaw), true);
+  car.body.setLinvel(front(yaw).multiplyScalar(traffic.speed), true);
+  let reached = false;
+  for (let j = 0; j < 12 / stepTime; j++) {
+    s.step();
+    assert.ok(traffic.blocked < 0.5);
+    if (distance(car.body.translation(), beyond) < 2) {
+      reached = true;
+      break;
+    }
+  }
+  assert.ok(reached);
+  assert.equal(car.health, 100);
+});
+
+test('a driver brakes for an obstacle around the bend outside the straight-ahead sight line', (t) => {
+  const s = point(t),
+    car = s.own;
+  // East Shore at the opening onto North Street.
+  const x = 425,
+    z = -230;
+  resetCar(car, site(x, 0.63, z), 0);
+  car.traffic = {
+    route: Array.from({ length: 20 }, (_, i) =>
+      v(x - Math.max(0, i - 4) * 1.39, 0, z - Math.min(i, 4) * 1.39)
+    ),
+    i: 0,
+    speed: 10,
+    blocked: 0,
+  };
+  car.speed = 3.75;
+  car.steer = 0.52;
+  s.world.step(s.queue);
+  steerTraffic(s, car, 7 * stepTime);
+  assert.ok(car.command.throttle > 0);
+  // The post is to the driver's left, in the arc of the turning bumper.
+  s.fix(site(x - 1.66, 0.65, z - 3.94), [0.31, 1.3, 0.31]);
+  s.world.step(s.queue);
+  steerTraffic(s, car, 7 * stepTime);
+  assert.ok(car.command.brake > 0.9);
+  assert.equal(car.command.throttle, 0);
 });
 
 test('from the driveway, carry the parcel to the trunk, enter, and unload at the shop', (t) => {
@@ -425,4 +515,45 @@ test('each woodland trunk has a solid surface and stops a moving coupe', (t) => 
   s.run(65);
   assert.ok(s.position().z > z + 2 && s.position().z < z + 5);
   assert.ok(s.own.health < 100);
+});
+
+test('a hydrant jet, braking marks and the gold checkpoint follow local elevation', (t) => {
+  const s = point(t);
+  const hydrant = s.objects.find((o) => o.kind === 'hydrant' && elevation(o.home.x, o.home.z) > 0.85);
+  assert.ok(hydrant);
+  let outlet;
+  s.effect = (kind, p) => {
+    if (kind === 'water') outlet = p;
+  };
+  s.detach(hydrant, v(300, 17, 0), false);
+  assert.ok(Math.abs(outlet.y - elevation(outlet.x, outlet.z) - 0.32) < 0.01);
+  const scene = new Scene();
+  const render = effects(scene, s);
+  const p = site(-154.342, 0, -771.987);
+  s.goal = { area: true, point: p };
+  const wheel = s.own.wheels[0];
+  wheel.slip = 3;
+  wheel.last = site(p.x - 0.27, 0, p.z);
+  wheel.point = site(p.x + 0.27, 0, p.z);
+  s.own.speed = 5;
+  s.own.body.wakeUp();
+  render(0.02);
+  scene.updateMatrixWorld();
+  let ring, marks;
+  scene.traverse((obj) => {
+    if (obj.geometry?.type === 'RingGeometry') ring = obj;
+    if (obj.geometry?.type === 'PlaneGeometry' && obj.isInstancedMesh) marks = obj;
+  });
+  const pos = ring.geometry.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const q = v().fromBufferAttribute(pos, i).applyMatrix4(ring.matrixWorld);
+    assert.ok(Math.abs(q.y - elevation(q.x, q.z) - 0.099) < 0.001);
+  }
+  assert.equal(marks.count, 1);
+  const m = new Matrix4();
+  marks.getMatrixAt(0, m);
+  for (const y of [-0.5, 0.5]) {
+    const q = v(0, y, 0).applyMatrix4(m);
+    assert.ok(Math.abs(q.y - elevation(q.x, q.z) - 0.028) < 0.003);
+  }
 });

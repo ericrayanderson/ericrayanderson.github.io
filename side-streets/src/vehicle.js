@@ -2,8 +2,8 @@ import R from '@dimforge/rapier3d-compat';
 import { v, vec, quat, up, rotate, heading, clamp, damp } from './math.js';
 
 export const radius = 0.353;
-const wheelbase = 2.85,
-  track = 1.72;
+export const wheelbase = 2.85;
+const track = 1.72;
 const rest = 0.545,
   anchor = 0.17,
   spring = 34300;

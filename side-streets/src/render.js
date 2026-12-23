@@ -154,48 +154,40 @@ export class View {
     const b = this.shades;
     const tmp = new T.Object3D();
     let n = 0;
-    const stamp = (pos, w, d, yaw, y) => {
+    const plane = tmp.quaternion.clone().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2);
+    const normal = new T.Vector3();
+    // Project contact shadows on the surface below the body. The world
+    // origin is not a useful proxy for a sloping street or an upstairs floor.
+    const stamp = (pos, w, d, yaw, body, reach) => {
       if (n >= 180) return;
-      tmp.position.set(pos.x, y + 0.016, pos.z);
-      tmp.scale.set(w, d, 1);
-      tmp.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ');
-      tmp.updateMatrix();
-      b.setMatrixAt(n++, tmp.matrix);
-    };
-    for (let c of s.cars)
-      if (!c.inactive && distance(p, c.body.translation()) < 42) {
-        const pos = c.body.translation();
-        const ray = s.world.castRay(
-          new R.Ray(pos, down),
-          2,
-          true,
-          undefined,
-          undefined,
-          undefined,
-          c.body
-        );
-        if (ray)
-          stamp(
-            pos,
-            3.82,
-            6.35,
-            c.body.rotation().y ? new T.Euler().setFromQuaternion(quat(c.body.rotation()), 'YXZ').y : 0,
-            pos.y - ray.timeOfImpact
-          );
-      }
-    if (!s.riding) {
-      const hit = s.world.castRay(
-        new R.Ray(p, down),
-        3,
+      const hit = s.world.castRayAndGetNormal(
+        new R.Ray(pos, down),
+        reach,
         true,
         undefined,
         undefined,
         undefined,
-        s.player
+        body
       );
-      if (hit) stamp(p, 1.13, 1.02, 0, p.y - hit.timeOfImpact);
+      if (!hit || hit.normal.y < 0.5 || hit.timeOfImpact < 0.001) return;
+      tmp.position.set(pos.x, pos.y - hit.timeOfImpact + 0.026, pos.z);
+      tmp.scale.set(w, d, 1);
+      tmp.quaternion
+        .setFromUnitVectors(up, normal.copy(hit.normal).normalize())
+        .multiply(rotate(yaw))
+        .multiply(plane);
+      tmp.updateMatrix();
+      b.setMatrixAt(n++, tmp.matrix);
+    };
+    for (const c of s.cars) {
+      if (c.inactive) continue;
+      const pos = c.body.translation();
+      if (distance(p, pos) >= 42) continue;
+      const yaw = new T.Euler().setFromQuaternion(quat(c.body.rotation()), 'YXZ').y;
+      stamp(pos, 3.82, 6.35, yaw, c.body, 2.3);
     }
-    for (let o of s.objects) {
+    if (!s.riding) stamp(p, 1.13, 1.02, 0, s.player, 3);
+    for (const o of s.objects) {
       if (
         o.removed ||
         o.stowed ||
@@ -204,8 +196,8 @@ export class View {
         distance(o.cache, p) > 19
       )
         continue;
-      let dims = o.dim;
-      stamp(o.cache, dims[0] * 1.58, dims[2] * 1.53, o.yaw, o.cache.y - dims[1] / 2);
+      const dims = o.dim;
+      stamp(o.cache, dims[0] * 1.58, dims[2] * 1.53, o.yaw, o.body, dims[1] + 2.22);
     }
     b.count = n;
     b.instanceMatrix.needsUpdate = true;

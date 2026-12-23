@@ -1,6 +1,6 @@
 # Side Streets · Groton Long Point
 
-**[Play in the browser](https://ericrayanderson.github.io/side-streets/)** · [Start Scenic Drive](https://ericrayanderson.github.io/side-streets/?tour=1) · [Briar Glen](https://ericrayanderson.github.io/side-streets/?map=briar) · [MIT license](LICENSE)
+**[Play in the browser](https://ericrayanderson.github.io/side-streets/)** · [Start at home](https://ericrayanderson.github.io/side-streets/?home=1) · [Start Scenic Drive](https://ericrayanderson.github.io/side-streets/?tour=1) · [Briar Glen](https://ericrayanderson.github.io/side-streets/?map=briar) · [MIT license](LICENSE)
 
 Drive a rear-wheel-drive coupe along East Shore Avenue, walk out on the dock or spend the afternoon shooting baskets. Side Streets is a single-player 3D game set on a stylized version of Connecticut’s Groton Long Point. It runs in one HTML file.
 
@@ -15,6 +15,8 @@ For a first job, lift the parcel in the driveway. Walk up to the teal coupe and 
 **Scenic Drive** starts in motion beside the seawall. The car follows a 3.59 km circuit past East Dock, South Beach, West Shore Avenue and the marshes. A lap takes about seven minutes. Look around or change cameras while the car steers itself. Steer, press a pedal or choose **Take over** to drive from that point. If something blocks the road for long enough, the driver hands control back to you.
 
 Open the map to pause, switch jobs or choose **Free roam**. On the Point, zoom, pan or expand the map, then tap a landmark or road to get directions. The white arrow marks you. Teal marks your car. Gold marks the objective and the route through the street network. Setting a waypoint during the tour puts you in control.
+
+From the pause map, choose **Title screen**. **Resume** keeps your current session. **Scenic Drive** or **Start at home** opens the other starting point in a fresh session. Cash, paint, best time and job records carry over. Your position and any unfinished job reset.
 
 The **Switch to Briar Glen** button opens the original suburban town. The two maps have separate saves.
 
@@ -91,7 +93,7 @@ npm ci
 npm run dev
 ```
 
-Vite serves the development build. In a separate terminal, run the physics tests, then the longer end-to-end drive if desired. It drives the entire loop with live suspension, traffic and collision handling.
+Vite serves the development build. In a separate terminal, run the physics tests, then the longer end-to-end drive if desired. It drives the entire loop with live suspension, traffic and collision handling. Use `LAPS=5 npm run test:drive` to check several laps without resetting traffic.
 
 ```sh
 npm test
@@ -106,6 +108,9 @@ CONTROLS=keys npm run test:browser
 BROWSER=webkit CONTROLS=touch npm run test:browser
 BROWSER=webkit CONTROLS=pad npm run test:browser
 BROWSER=webkit CONTROLS=touch SCENARIO=tour npm run test:browser
+BROWSER=webkit CONTROLS=touch TABLET=1 npm run test:browser
+BROWSER=webkit CONTROLS=pad TABLET=1 SCENARIO=link npm run test:browser
+BROWSER=webkit CONTROLS=touch SCENARIO=routes npm run test:browser
 CONTROLS=keys SCENARIO=classic npm run test:browser
 ```
 

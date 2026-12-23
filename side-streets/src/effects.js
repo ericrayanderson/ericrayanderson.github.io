@@ -3,6 +3,7 @@ import R from '@dimforge/rapier3d-compat';
 import * as T from 'three';
 import { v, vec, random, distance, shift } from './math.js';
 import { mesh, group } from './model.js';
+import { elevation } from './elevation.js';
 
 export function effects(scene, sim) {
   const rnd = random(9081),
@@ -19,7 +20,7 @@ export function effects(scene, sim) {
   const fling = (p, color, vel, scale, life, g = 9.81) =>
     particles.push({ p: p.clone(), color, vel, scale, life, life0: life, g });
   sim.effect = (type, pos, impulse, obj) => {
-    if (type === 'water') spray.push({ pos: vec(pos).setY(0.32), until: sim.time + 36 });
+    if (type === 'water') spray.push({ pos: vec(pos), until: sim.time + 36 });
     else if (type === 'glass') {
       for (let i = 0; i < 66; i++) {
         const p = shift(pos, rnd.range(-1, 1), rnd.range(-0.66, 0.66), 0, obj.yaw);
@@ -61,7 +62,8 @@ export function effects(scene, sim) {
   function skid(a, b) {
     dummy.position.lerpVectors(a, b, 0.5);
     dummy.position.y += 0.028;
-    dummy.rotation.set(-Math.PI / 2, 0, Math.atan2(a.x - b.x, a.z - b.z), 'YXZ');
+    const pitch = Math.atan2(a.y - b.y, distance(a, b));
+    dummy.rotation.set(-Math.PI / 2 - pitch, Math.atan2(a.x - b.x, a.z - b.z), 0, 'YXZ');
     dummy.scale.set(0.196, a.distanceTo(b) + 0.047, 1);
     dummy.updateMatrix();
     tread.setMatrixAt(mark++ % 650, dummy.matrix);
@@ -93,6 +95,24 @@ export function effects(scene, sim) {
     0,
     false
   );
+  // Keep the full 8 m ring flush with the road, including at crests
+  // where its two sides may lie on different triangles.
+  const base = beacon.geometry.attributes.position.clone();
+  let lastMark = null;
+  function layMarker(p) {
+    if (lastMark && p.x === lastMark.x && p.z === lastMark.z) return;
+    lastMark = p.clone();
+    const h = elevation(p.x, p.z);
+    const ring = floor.geometry.attributes.position,
+      wall = beacon.geometry.attributes.position;
+    for (let i = 0; i < ring.count; i++) {
+      ring.setZ(i, elevation(p.x + ring.getX(i), p.z - ring.getY(i)) - h);
+    }
+    for (let i = 0; i < wall.count; i++) {
+      wall.setY(i, base.getY(i) + elevation(p.x + base.getX(i), p.z + base.getZ(i)) - h);
+    }
+    ring.needsUpdate = wall.needsUpdate = true;
+  }
   const arrow = mesh(marker, new T.ConeGeometry(0.32, 0.42, 4), gold, 0, 1.67, 0, false);
   arrow.rotation.z = Math.PI;
   const guide = new T.InstancedMesh(
@@ -142,6 +162,7 @@ export function effects(scene, sim) {
     const goal = sim.goal;
     marker.visible = !!(goal?.point && !goal.hide && goal.area);
     if (marker.visible) {
+      if (sim.geo) layMarker(goal.point);
       marker.position.copy(goal.point);
       marker.position.y += 0.099;
       arrow.position.y = 1.91 + Math.sin(sim.time * 2.72) * 0.25;
@@ -200,7 +221,7 @@ export function effects(scene, sim) {
       a.life -= dt;
       a.vel.y -= a.g * dt;
       a.p.addScaledVector(a.vel, dt);
-      if (a.life <= 0 || a.p.y < -0.02) {
+      if (a.life <= 0 || a.p.y < (sim.geo ? elevation(a.p.x, a.p.z) : 0) - 0.02) {
         particles[i] = particles[particles.length - 1];
         particles.pop();
       }

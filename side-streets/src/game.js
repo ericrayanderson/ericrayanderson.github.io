@@ -245,7 +245,9 @@ export class Game extends SceneData {
       hit.y += obj.dim[1] * 0.23;
       obj.body.applyImpulseAtPoint(impulse.clone().clampLength(0, obj.mass * 17), hit, true);
       if (obj.kind === 'hydrant') {
-        this.effect('water', obj.home, impulse, obj);
+        const outlet = vec(obj.home);
+        outlet.y += 0.312 - obj.dim[1] / 2;
+        this.effect('water', outlet, impulse, obj);
         this.sfx('water');
       }
     }

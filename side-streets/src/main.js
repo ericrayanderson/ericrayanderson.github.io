@@ -12,7 +12,8 @@ import { MapView } from './map.js';
 import { stepTime, clamp } from './math.js';
 
 const $ = (id) => document.getElementById(id);
-const classic = new URLSearchParams(location.search).get('map') === 'briar';
+const params = new URLSearchParams(location.search);
+const classic = params.get('map') === 'briar';
 const key = classic ? 'side-streets-v1' : 'side-streets-groton-v1';
 if (classic) {
   document.title = 'Side Streets • Briar Glen';
@@ -85,12 +86,23 @@ class App {
     $('switchTown').onclick = () => {
       const url = new URL(location.href);
       url.searchParams.delete('tour');
+      url.searchParams.delete('home');
       if (classic) url.searchParams.delete('map');
       else url.searchParams.set('map', 'briar');
       location.assign(url.href);
     };
     $('start').onclick = () => this.start();
-    $('tour').onclick = () => this.start(true);
+    $('tour').onclick = () => {
+      if (!this.sim) return this.start(true);
+      // The first button resumes the paused world. The other starts a
+      // fresh drive or a new visit home, retaining this town's save.
+      const url = new URL(location.href);
+      url.searchParams.delete('home');
+      url.searchParams.delete('tour');
+      url.searchParams.set(this.startedOnTour ? 'home' : 'tour', '1');
+      this.save();
+      location.assign(url.href);
+    };
     $('resume').onclick = () => this.show('game');
     $('quit').onclick = () => this.show('title');
     for (let id of ['pause', 'task', 'mini']) $(id).onclick = () => this.show('map');
@@ -219,7 +231,10 @@ class App {
     for (let n of ['map', 'controls', 'loading']) $(n).hidden = screen !== n;
     if (screen === 'title' && this.sim) {
       $('start').querySelector('span').textContent = 'Resume';
-      $('tour').hidden = true;
+      if (this.startedOnTour) {
+        $('tour').querySelector('span').textContent = 'Start at home';
+        icon('tour', 'pin');
+      }
     }
     if (screen === 'map') this.updateMap();
     if (screen === 'game') {
@@ -251,7 +266,7 @@ class App {
       if (error) throw error;
       await document.fonts.ready;
       this.sim = new Game(save, true, classic ? 'briar' : 'groton');
-      if (tour) this.sim.beginTour();
+      this.startedOnTour = tour && this.sim.beginTour();
       this.map = new MapView(this.sim);
       for (let i = 0; i < 32; i++) this.sim.step();
       this.view = new View($('game'), this.sim);
@@ -340,5 +355,7 @@ class App {
   }
 }
 const app = new App();
-if (!classic && new URLSearchParams(location.search).get('tour') === '1') app.start(true);
+if (!classic && (params.get('tour') === '1' || params.get('home') === '1')) {
+  app.start(params.get('tour') === '1');
+}
 if (import.meta.env.DEV) window.streets = app;

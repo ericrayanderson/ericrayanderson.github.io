@@ -1,5 +1,6 @@
 import { clamp, distance, v } from './math.js';
 import { shortStreet } from './streets.js';
+import { carYaw } from './vehicle.js';
 
 const $ = (id) => document.getElementById(id);
 const sea = '#122d40',
@@ -356,9 +357,9 @@ export class CoastMap {
       ctx.font = '900 32px "Barlow Condensed",sans-serif';
       ctx.fillText('N', 0, 0);
       ctx.restore();
-      const near = s.net.nearest(p);
       const spot = Object.values(s.places).find((o) => distance(p, o) < 16);
-      const label = spot?.label ?? shortStreet(near.edge.name);
+      this.street = s.net.streetName(p, s.riding ? carYaw(s.riding) : null, this.street);
+      const label = spot?.label ?? shortStreet(this.street);
       if ($('street').textContent !== label) $('street').textContent = label;
     }
   }
