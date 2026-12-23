@@ -125,3 +125,69 @@ test('a .62 kg ball rebounds much higher than a 4 kg parcel', (t) => {
   assert.ok(maxBall > 1 && maxBall < 1.67);
   assert.ok(maxParcel < 0.45);
 });
+
+test('touch steering settles after abrupt changes of direction at speed', (t) => {
+  function swerve(touchDrive, speed, material) {
+    const { car, body, run } = track(t, material);
+    setLoad(car, true);
+    run(24);
+    body.setLinvel(v(0, 0, -speed), true);
+    let side = 0,
+      travel = 0;
+    for (let tick = 0; tick < 270; tick++) {
+      const steer = tick < 40 ? 1 : tick < 120 ? -1 : tick < 160 ? 1 : 0;
+      run(1, { throttle: tick < 180 ? 1 : 0, steer, touchDrive });
+      const across = Math.abs(carBasis(car).r.dot(body.linvel()));
+      side = Math.max(side, across);
+      travel = Math.max(travel, Math.abs(body.translation().x));
+    }
+    return { side, travel, yaw: carYaw(car), speed: car.speed };
+  }
+  for (const [speed, surface] of [
+    [16, 'road'],
+    [20, 'road'],
+    [27, 'road'],
+    [16, 'grass'],
+  ]) {
+    const raw = swerve(false, speed, surface);
+    const assisted = swerve(true, speed, surface);
+    assert.ok(assisted.side < 1.8 && assisted.side < raw.side * 0.38);
+    assert.ok(assisted.travel > 0.45 && assisted.speed > speed * 0.8);
+    assert.ok(Math.abs(assisted.yaw) < 0.15);
+  }
+});
+test('holding the touch pad over with gas still turns and stays controllable', (t) => {
+  for (const initial of [12, 20, 35]) {
+    const { car, body, run } = track(t);
+    setLoad(car, true);
+    run(24);
+    body.setLinvel(v(0, 0, -initial), true);
+    let peak = 0;
+    for (let tick = 0; tick < 450; tick++) {
+      run(1, { steer: 1, throttle: 1, touchDrive: true });
+      const side = Math.abs(carBasis(car).r.dot(body.linvel()));
+      peak = Math.max(peak, Math.atan2(side, car.speed));
+    }
+    assert.ok(peak < 0.1, 'sideslip should stay below six degrees');
+    assert.ok(carYaw(car) < -0.5);
+    run(90, { touchDrive: true });
+    assert.ok(Math.abs(car.steer) < 0.001);
+    assert.ok(Math.abs(carBasis(car).r.dot(body.linvel())) < 0.85);
+  }
+});
+test('touch steering keeps parking lock, fine corrections and intentional handbrake slides', (t) => {
+  const raw = track(t),
+    touch = track(t);
+  for (const a of [raw, touch]) a.run(55, { steer: 0.3, touchDrive: a === touch });
+  assert.ok(Math.abs(touch.car.steer) < Math.abs(raw.car.steer) * 0.7);
+  for (const a of [raw, touch]) a.run(90, { steer: 1, touchDrive: a === touch });
+  near(touch.car.steer, raw.car.steer, 0.001);
+  for (const a of [raw, touch]) {
+    resetCar(a.car, v(0, 0.63, 0), 0);
+    a.body.setLinvel(v(0, 0, -18), true);
+    a.run(80, { steer: 1, hand: true, touchDrive: a === touch });
+  }
+  near(carYaw(touch.car), carYaw(raw.car), 0.001);
+  assert.ok(Math.abs(touch.car.wheels[2].omega) < 0.25);
+  assert.ok(Math.abs(carBasis(touch.car).r.dot(touch.body.linvel())) > 4);
+});

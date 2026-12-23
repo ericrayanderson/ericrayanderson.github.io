@@ -1,6 +1,7 @@
+import * as T from 'three';
 import { shoreDetail } from './shore.js';
 import { cedarDetail } from './cedar.js';
-import { v, roads, random, local } from './math.js';
+import { v, roads, random, local, distance } from './math.js';
 import { Model, axis, signboard, shade } from './model.js';
 
 const tan = 0xe6d4b3,
@@ -335,7 +336,74 @@ function distantTown(m, e) {
       break;
   }
 }
+// The individual planks on a pier, trees in a yard and details of the
+// cedar house should consume geometry only when that patch is close.
+// A per-patch seed keeps every garden identical after a return trip.
+function coastalPatches(sim, scene, material) {
+  const cells = new Map();
+  const span = 34;
+  for (const entry of sim.decor) {
+    const i = Math.floor(entry.p.x / span),
+      j = Math.floor(entry.p.z / span);
+    const key = i * 1000 + j;
+    let cell = cells.get(key);
+    if (!cell) {
+      cell = { center: v((i + 0.5) * span, 0, (j + 0.5) * span), seed: 10000019 + key, entries: [] };
+      cells.set(key, cell);
+    }
+    cell.entries.push(entry);
+  }
+  function build(cell, far) {
+    const m = new Model(),
+      rng = random(cell.seed);
+    const group = new T.Group();
+    for (const e of cell.entries) {
+      if (far) distantTown(m, e);
+      else applyDetail(m, group, e, rng);
+    }
+    if (m.p.length) {
+      const body = m.build(group, material, 0, 0, 0, !far);
+      body.receiveShadow = true;
+    }
+    scene.add(group);
+    return group;
+  }
+  function evict(cell, key) {
+    const group = cell[key];
+    scene.remove(group);
+    group.traverse((o) => {
+      if (!o.isMesh) return;
+      o.geometry.dispose();
+      if (o.material !== material) {
+        o.material.map?.dispose();
+        o.material.dispose();
+      }
+    });
+    cell[key] = null;
+  }
+  let last;
+  return (p, limit) => {
+    if (last && last.limit === limit && distance(last, p) < 2.36) return;
+    last = { x: p.x, z: p.z, limit };
+    for (const cell of cells.values()) {
+      const d = distance(cell.center, p);
+      const close = d < limit || (cell.near?.visible && d < limit + 8);
+      if (close) cell.near ??= build(cell, false);
+      else if (d < 235) cell.far ??= build(cell, true);
+      if (cell.near) {
+        if (d > limit + 48) evict(cell, 'near');
+        else cell.near.visible = close;
+      }
+      if (cell.far) {
+        if (d > 290) evict(cell, 'far');
+        else cell.far.visible = !close && d < 235;
+      }
+    }
+  };
+}
+
 export function landscape(sim, scene, material) {
+  if (sim.geo) return coastalPatches(sim, scene, material);
   const rnd = random(4919);
   const patches = new Map();
   for (let e of sim.decor) {
@@ -361,7 +429,6 @@ export function landscape(sim, scene, material) {
     model.center = v(x * 34 + 17, 1, z * 34 + 17);
     chunks.push(model);
   }
-  if (sim.geo) return chunks;
   const ground = new Model();
   ground.box(0x85914d, 0, -0.065, 0, 390, 0.126, 390);
   for (let t of roads) {
@@ -370,5 +437,11 @@ export function landscape(sim, scene, material) {
   }
   let surface = ground.build(scene, material, 0, 0, 0, false);
   surface.receiveShadow = true;
-  return chunks;
+  return (p, limit) => {
+    for (const chunk of chunks) {
+      const d = distance(p, chunk.center);
+      chunk.visible = d < limit;
+      if (chunk.lod) chunk.lod.visible = !chunk.visible && d < 176;
+    }
+  };
 }

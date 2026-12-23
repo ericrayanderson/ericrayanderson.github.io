@@ -15,6 +15,9 @@ const siding = [
 const shingles = [0x424550, 0x484c54, 0x595956, 0x605851, 0x51494a, 0x46484c];
 const shutters = [0x33495b, 0x275753, 0x44434b, 0x974535, 0x405d73, 0x375549];
 
+// The end of a hip ridge falls short of the outer walls. Both the
+// collision hull and the visible roof need the same pair of endpoints.
+const hipEnd = (width, length) => Math.max(0.21, length * 0.5 - width * 0.478);
 function cottage(s, entry) {
   const { p, yaw, w, d, h, color, accent, pitch, across, porch, flower } = entry;
   const pt = local(p, yaw),
@@ -68,7 +71,7 @@ function cottage(s, entry) {
         k * (half + 0.19),
         0,
         end + 0.26,
-        k * (half + 0.19),
+        k * (entry.hip ? hipEnd(d, w) : half + 0.19),
         pitch,
         0
       );
@@ -82,7 +85,7 @@ function cottage(s, entry) {
         k * (end + 0.19),
         0,
         pitch,
-        k * (end + 0.19)
+        k * (entry.hip ? hipEnd(w, d) : end + 0.19)
       );
   }
   s.shape(pt(0, h, 0), R.ColliderDesc.convexHull(new Float32Array(hull)), yaw);
@@ -125,25 +128,18 @@ function cottage(s, entry) {
     }
   }
 }
-export function district(s) {
+export function district(s, finishes) {
   forestColliders(s);
   const list = (s.district = []),
     rnd = random(7278);
-  // Keep streaming colliders off the ground's shared body. Changing one of
-  // its shapes wakes unrelated cars and furniture all over the peninsula.
-  const shell = (p, yaw, w, h, d) => {
-    const b = s.world.createRigidBody(
-      R.RigidBodyDesc.fixed()
-        .setTranslation(p.x, p.y + h * 0.5 - 0.59, p.z)
-        .setRotation(rotate(yaw))
-    );
-    s.world.createCollider(
-      R.ColliderDesc.cuboid(w * 0.5, h * 0.5 + 0.59, d * 0.5).setFriction(0.75),
-      b
-    );
-    return b;
-  };
-  for (let [x, z, yaw, w, d] of s.geo.cottages) {
+  const profiles = new Map();
+  const all = [...s.geo.cottages, ...s.region.data.cottages];
+  for (let i = 0; i < all.length; i++) {
+    const shape = s.region.data.profiles[i];
+    if (shape.length) profiles.set(all[i], shape);
+  }
+  function plan(footprint, rnd) {
+    const [x, z, yaw, w, d] = footprint;
     const p = v(x, 0, z),
       a = local(p, yaw);
     const area = w * d,
@@ -151,9 +147,17 @@ export function district(s) {
     const color = rnd.pick(siding),
       accent = rnd.pick(shutters),
       roof = rnd.pick(shingles);
-    const h = two ? rnd.range(5.57, 6.31) : rnd.range(2.94, 3.38);
-    const across = w > d * 1.05 || w > 13 || rnd() < 0.26;
-    const pitch = Math.min((across ? d : w) * rnd.range(0.26, 0.405), 3.66);
+    let h = two ? rnd.range(5.57, 6.31) : rnd.range(2.94, 3.38);
+    let across = w > d * 1.05 || w > 13 || rnd() < 0.26;
+    let pitch = Math.min((across ? d : w) * rnd.range(0.26, 0.405), 3.66);
+    // Use surveyed eave height and ridge rise in decimetres. Keep
+    // consuming the same random stream for trim, gardens and porches.
+    const profile = profiles.get(footprint);
+    if (profile) {
+      h = profile[0] * 0.1;
+      pitch = Math.abs(profile[1]) * 0.1;
+      across = profile[1] < 0;
+    }
     const front = a(0, 0, d * 0.5 + 1.69);
     const clear = !s.net.onRoad(front) && s.groundAt(front) === 'grass' && s.isLand(front);
     const porch =
@@ -215,6 +219,7 @@ export function district(s) {
       accent,
       pitch,
       across,
+      hip: !!profile?.[2],
       porch,
       flower,
       veranda,
@@ -222,24 +227,41 @@ export function district(s) {
       plinth,
       stoop,
     };
-    e.shell = shell(p, yaw, w, h, d);
+    return e;
+  }
+  for (const dimensions of s.geo.cottages) {
+    const e = plan(dimensions, rnd);
+    // Two state footprints at Esker Point get bespoke buildings instead.
+    const key = e.p.x + ',' + e.p.z;
+    if (s.customSites?.has(key)) continue;
+    const finish = finishes?.get(key);
+    if (finish) Object.assign(e, finish);
     list.push(e);
   }
+  s.planHomes = (cell) => {
+    if (cell.planned) return cell.homes;
+    cell.planned = true;
+    const rand = random(2012801 + (cell.i + 50) * 1391 + (cell.j + 120) * 34071);
+    for (const footprint of cell.cottages) {
+      const e = plan(footprint, rand);
+      e.regional = true;
+      cell.homes.push(e);
+    }
+    return cell.homes;
+  };
   const homes = list.slice(),
     active = new Set();
   s.revision = 0;
-  // Keep a solid shell on the entire map, for cars and people outside
-  // the draw radius. Replace it with the physical interior well before
-  // the player reaches the front porch. A disturbed home stays simulated.
+  // The player approaches a building well before it needs to be solid.
+  // Keep any visited rooms whose contents have actually changed.
   s.streamDistrict = (pos, force = false) => {
     if (!force && s.lastDistrict && s.lastDistrict.distanceToSquared(pos) < 16) return;
     s.lastDistrict = v().copy(pos);
+    s.streamGround(pos, force);
     let changed = false;
-    for (const e of homes) {
+    const open = (e) => {
       const r2 = (e.p.x - pos.x) ** 2 + (e.p.z - pos.z) ** 2;
-      if (r2 > 100 ** 2 || active.has(e)) continue;
-      s.world.removeRigidBody(e.shell);
-      e.shell = null;
+      if (r2 > 100 ** 2 || active.has(e)) return;
       const room = Object.create(s);
       room.fixed = s.world.createRigidBody(R.RigidBodyDesc.fixed());
       room.objects = [];
@@ -250,7 +272,11 @@ export function district(s) {
       e.room = room;
       active.add(e);
       changed = true;
-    }
+    };
+    if (pos.x < 1040 && pos.z > -970) for (const e of homes) open(e);
+    s.region.near(pos, 100, (cell) => {
+      for (const e of s.planHomes(cell)) open(e);
+    });
     for (const e of active) {
       if (e.retained || (e.p.x - pos.x) ** 2 + (e.p.z - pos.z) ** 2 < 129 ** 2) continue;
       const room = e.room,
@@ -260,6 +286,7 @@ export function district(s) {
         room.objects.some((obj) => obj.moved || obj.removed || obj.stowed || obj === s.held)
       ) {
         e.retained = true;
+        if (e.regional) s.keepGround(e.p, 20);
         continue;
       }
       if (!door.body.isSleeping()) continue;
@@ -272,14 +299,12 @@ export function district(s) {
         s.world.removeRigidBody(obj.body);
         s.objects.splice(s.objects.indexOf(obj), 1);
       }
-      e.shell = shell(e.p, e.yaw, e.w, e.h, e.d);
       active.delete(e);
       e.room = null;
       changed = true;
     }
     if (changed) s.revision++;
   };
-  s.streamDistrict(s.spawn);
   for (let [x, z, h] of s.geo.trees) {
     const p = site(x, 0, z);
     list.push({
@@ -293,7 +318,7 @@ export function district(s) {
   }
   for (const [x, z, h] of s.geo.shrubs) {
     const p = site(x, 0, z);
-    s.shape(site(x, h * 0.411, z), R.ColliderDesc.ball(h * 0.504), 0, 0.62);
+    s.region.shape(site(x, h * 0.411, z), R.ColliderDesc.ball(h * 0.504), 0, 0.62);
     list.push({ style: 'scrub', p, h, yaw: rnd() * 6.28, seed: Math.floor(rnd() * 65535) + 1 });
   }
   for (const [x, z, yaw, style] of s.geo.gardens) {
@@ -304,9 +329,10 @@ export function district(s) {
     }
     const h = style === 'hedge' ? rnd.range(0.8, 1.23) : rnd.range(0.638, 0.921);
     const pt = local(p, yaw);
-    if (style === 'hedge') s.fix(pt(0, h * 0.48, 0), [2.96, h * 0.953, 0.915], yaw);
+    if (style === 'hedge') s.region.fix(pt(0, h * 0.48, 0), [2.96, h * 0.953, 0.915], yaw);
     else
-      for (const k of [-1, 0, 1]) s.shape(pt(k * 1.027, h * 0.39, 0), R.ColliderDesc.ball(h * 0.623));
+      for (const k of [-1, 0, 1])
+        s.region.shape(pt(k * 1.027, h * 0.39, 0), R.ColliderDesc.ball(h * 0.623));
     list.push({ style, p, h, yaw, seed: Math.floor(rnd() * 65535) + 1 });
   }
 }
@@ -384,6 +410,12 @@ function panel(m, c, x, y, z, w, h) {
     [x - w / 2, y + h / 2, z]
   );
 }
+function upperWindows(h) {
+  const n = Math.min(4, Math.floor((h + 0.61) / 2.779));
+  const heights = [];
+  for (let i = 1; i < n; i++) heights.push(1.646 + ((h - 3.101) * i) / (n - 1));
+  return heights;
+}
 function facade(m, e) {
   const { p, yaw, w, d, h, accent, porch, seed } = e;
   const end = d / 2;
@@ -395,7 +427,7 @@ function facade(m, e) {
     for (let sign of [-1, 1]) {
       panel(m, trim, sign * (span * 0.5 - 0.081), h * 0.5, z + 0.051, 0.164, h);
     }
-    for (const y of h > 4 ? [1.646, h - 1.455] : [1.646]) {
+    for (const y of [1.646, ...upperWindows(h)]) {
       const row = [-wx, wx];
       if ((k === 0 && y > 3 && w >= 7.7) || (k === 2 && w >= 8)) row.push(0);
       for (const x of row) {
@@ -446,7 +478,7 @@ function drawCottage(m, e, far, rnd) {
   }
   if (far) m.box(color, 0, h / 2, 0, w, h, d);
   else for (const wall of e.walls) m.box(...wall);
-  const second = h > 4;
+  const upper = upperWindows(h);
   const window = (x, y, z, real = false, s = 1) => {
     if (!real) {
       m.box(trim, x, y, z, 1.48, 1.59, 0.082);
@@ -467,11 +499,11 @@ function drawCottage(m, e, far, rnd) {
   else {
     for (const side of [-1, 1]) {
       window(wx * side, 1.646, end + 0.056, true);
-      if (second) window(wx * side, h - 1.455, end + 0.047);
+      for (const y of upper) window(wx * side, y, end + 0.047);
     }
-    if (second && w >= 7.7) window(0, h - 1.455, end + 0.051);
+    if (w >= 7.7) for (const y of upper) window(0, y, end + 0.051);
     if (w >= 8) window(0, 1.616, -end - 0.041, false, -1);
-    if (second && w > 8) window(0, h - 1.441, -end - 0.041, false, -1);
+    if (w > 8) for (const y of upper) window(0, y, -end - 0.041, false, -1);
     if (e.veranda) {
       const width = w * 0.71;
       m.box(0x968c82, 0, 0.172, -end - 0.43, width, 0.343, 0.925);
@@ -491,7 +523,7 @@ function drawCottage(m, e, far, rnd) {
         m.box(0xc9c6b7, sign * (half - 0.407), 0.359, end + 0.157, 0.145, 0.169, 0.244);
       }
       window(sign * wx, 1.61, -end - 0.046, false, -1);
-      if (second) window(sign * wx, h - 1.46, -end - 0.047, false, -1);
+      for (const y of upper) window(sign * wx, y, -end - 0.047, false, -1);
     }
     m.box(trim, 0, 2.418, end + 0.067, 1.5, 0.147, 0.119);
     m.box(trim, 0, 2.94, end + 0.057, w + 0.078, 0.111, 0.11);
@@ -549,7 +581,7 @@ function drawCottage(m, e, far, rnd) {
       m.at(p, yaw + (sign * Math.PI) / 2);
       for (const t of [-0.245, 0.245]) {
         window(t * d, 1.68, half + 0.036);
-        if (second) window(t * d, h - 1.482, half + 0.043);
+        for (const y of upper) window(t * d, y, half + 0.043);
       }
       m.box(trim, 0, h - 0.093, half + 0.07, d + 0.05, 0.138, 0.15);
     }
@@ -557,6 +589,33 @@ function drawCottage(m, e, far, rnd) {
   m.at(p, yaw + (across ? Math.PI / 2 : 0));
   const span = across ? d : w,
     length = across ? w : d;
+  if (e.hip) {
+    const ridge = hipEnd(span, length),
+      x = span * 0.5 + 0.212,
+      z = length * 0.5 + 0.212;
+    for (const k of [-1, 1]) {
+      m.face(
+        roof,
+        [k * x, h, -k * z],
+        [0, h + pitch, -k * ridge],
+        [0, h + pitch, k * ridge],
+        [k * x, h, k * z]
+      );
+      m.face(roof, [-k * x, h, k * z], [k * x, h, k * z], [0, h + pitch, k * ridge]);
+      m.box(trim, k * x, h - 0.061, 0, 0.112, 0.162, z * 2 + 0.075);
+      m.box(trim, 0, h - 0.061, k * z, x * 2 + 0.075, 0.162, 0.112);
+      if (!far)
+        for (const j of [-1, 1])
+          m.rod(shade(roof, 1.17), [x * j, h, z * k], [0, h + pitch, ridge * k], 0.052, 5);
+    }
+    m.box(shade(roof, 1.22), 0, h + pitch, 0, 0.153, 0.153, ridge * 2 + 0.076);
+    return;
+  }
+  if (pitch < 0.39) {
+    m.box(roof, 0, h + pitch / 2, 0, span + 0.385, pitch, length + 0.385);
+    m.box(trim, 0, h - 0.087, 0, span + 0.27, 0.174, length + 0.27);
+    return;
+  }
   gable(m, 0, h, 0, span, pitch, length, color, roof, far);
   if (far && pitch > 2.14) {
     panel(m, trim, 0, h + 0.85, length / 2 + 0.071, 0.92, 0.918);
@@ -570,7 +629,7 @@ function drawCottage(m, e, far, rnd) {
     m.box(0x8b6b58, span * 0.281, h + pitch * 0.71, length * 0.189, 0.816, pitch * 0.73, 0.773);
     m.box(0x664e44, span * 0.281, h + pitch * 1.06, length * 0.189, 0.921, 0.17, 0.854);
   }
-  if (across && w > 8.2) {
+  if (across && w > 8.2 && pitch > 2.27) {
     m.at(p, yaw);
     const large = e.seed % 3 === 1;
     for (const x of large ? [0] : [-w * 0.23, w * 0.23]) {
@@ -612,7 +671,62 @@ export function districtView(s, scene, material) {
       const h = r.range(0.426, 1.002) * (0.996 + 0.247 * Math.sin(0.1 * p.x + 0.057 * p.z));
       add({ reeds: true, p: lift(p), h, yaw: r() * Math.PI * 2, seed: Math.floor(r() * 104863) + 1 });
     }
-  const tiles = [...grid.values()];
+  const drawn = new Set();
+  let visible = [],
+    last;
+  const attach = (cell) => {
+    if (drawn.has(cell)) return;
+    drawn.add(cell);
+    for (const entry of s.planHomes(cell)) add(entry);
+    const rnd = random(331 + (cell.i + 75) * 2911 + (cell.j + 58) * 15383);
+    for (const [x, z, h] of cell.trees) {
+      add({
+        p: site(x, 0, z),
+        h,
+        isTree: true,
+        yaw: rnd() * 6.28,
+        seed: Math.floor(rnd() * 65535) + 1,
+        color: rnd.pick([0x567a3a, 0x698644, 0x456c49, 0x7b903f, 0x38674b, 0x59773f, 0x6a8b46]),
+      });
+    }
+    for (const [x, z, h] of cell.shrubs) {
+      add({
+        style: 'scrub',
+        p: site(x, 0, z),
+        h,
+        yaw: rnd() * 6.28,
+        seed: Math.floor(rnd() * 65535) + 1,
+      });
+    }
+  };
+  function remove(cell, k) {
+    if (!cell[k]) return;
+    scene.remove(cell[k]);
+    cell[k].geometry.dispose();
+    cell[k] = null;
+  }
+  function find(p) {
+    if (last && last.distanceToSquared(p) < 25 * 25) return;
+    last = v().copy(p);
+    s.region.near(p, 373, attach);
+    // Include an extra margin for blocks that crossed the draw boundary.
+    // A fast trip back home must also evict the previous district.
+    for (const cell of visible) {
+      if ((cell.x - p.x) ** 2 + (cell.z - p.z) ** 2 > 360 ** 2) {
+        remove(cell, 'near');
+        remove(cell, 'far');
+      }
+    }
+    visible = [];
+    const radius = Math.ceil(360 / tile) + 1;
+    const cx = Math.floor(p.x / tile),
+      cz = Math.floor(p.z / tile);
+    for (let i = cx - radius; i <= cx + radius; i++)
+      for (let j = cz - radius; j <= cz + radius; j++) {
+        const cell = grid.get(1000 * i + j);
+        if (cell) visible.push(cell);
+      }
+  }
   function create(cell, far) {
     const m = new Model();
     for (const e of cell.items) {
@@ -668,30 +782,29 @@ export function districtView(s, scene, material) {
   return (p, economy, mobile) => {
     const near = economy ? 55 : mobile ? 64 : 68,
       far = economy ? 178 : mobile ? 220 : 262;
-    for (const cell of tiles) {
+    find(p);
+    for (const cell of visible) {
       const dist = (cell.x - p.x) ** 2 + (cell.z - p.z) ** 2;
       const detailed = dist < near * near || (cell.near?.visible && dist < (near + 9) ** 2);
-      const visible = dist < far * far;
-      if (visible) {
+      const onScreen = dist < far * far;
+      if (onScreen) {
         if (detailed) cell.near ??= create(cell, false);
         else cell.far ??= create(cell, true);
       }
       if (cell.near) cell.near.visible = detailed;
-      if (cell.far) cell.far.visible = visible && !detailed;
+      if (cell.far) cell.far.visible = onScreen && !detailed;
       for (const k of ['near', 'far']) {
         if (!cell[k] || dist < ((k === 'near' ? near : far) + 66) ** 2) continue;
-        scene.remove(cell[k]);
-        cell[k].geometry.dispose();
-        cell[k] = null;
+        remove(cell, k);
       }
     }
   };
 }
 // Isolated groups of trunks share a broad-phase entry. The mesh preserves
 // the gap between each pair of trees, including under the crowns.
-function forestColliders(s) {
+export function forestColliders(s, trees = s.geo.trees) {
   const cells = new Map();
-  for (const [x, z, h] of s.geo.trees) {
+  for (const [x, z, h] of trees) {
     const key = Math.floor(x / 56) * 1000 + Math.floor(z / 56);
     if (!cells.has(key)) cells.set(key, { xyz: [], idx: [] });
     const { xyz, idx } = cells.get(key),

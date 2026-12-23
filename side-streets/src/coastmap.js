@@ -10,9 +10,9 @@ const sea = '#122d40',
   gold = '#ffbd43',
   cream = '#fff1ce',
   teal = '#78e7d4';
-const center = { x: 76, z: 112 },
-  fit = 1040,
-  half = 1220;
+const center = { x: 1540, z: -1770 },
+  fit = 3090,
+  half = 3320;
 const path = (ctx, points) => {
   ctx.beginPath();
   ctx.moveTo(...points[0]);
@@ -35,24 +35,38 @@ function polygon(ctx, shapes, color, stroke, w = 1) {
     ctx.fill('evenodd');
   }
 }
-function baseMap(s) {
-  const map = document.createElement('canvas');
-  map.width = map.height = half * 2;
+// Keep a sharp neighborhood inset by the car and make the overview
+// only on demand. A full-size atlas at radar resolution exceeds iOS's
+// canvas memory budget. Reuse the same local canvas while travelling.
+function baseMap(s, origin, extent, size, map = document.createElement('canvas')) {
+  if (map.width !== size) map.width = map.height = size;
   const ctx = map.getContext('2d'),
     g = s.geo;
-  ctx.translate(half - center.x, half - center.z);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, size, size);
+  ctx.save();
+  ctx.scale(size / (2 * extent), size / (2 * extent));
+  ctx.translate(extent - origin.x, extent - origin.z);
+  const nearby = (x, z) => Math.abs(x - origin.x) < extent + 22 && Math.abs(z - origin.z) < extent + 22;
+  const blocks = [g, { trees: [], cottages: s.townBlocks || [] }];
+  s.region.near(origin, extent * 1.42, (c) => blocks.push(c));
   ctx.lineCap = ctx.lineJoin = 'round';
-  polygon(ctx, g.land, land, '#1d4251', 39);
-  polygon(ctx, g.land, land, '#386072', 11);
+  polygon(ctx, g.coastline, land, '#1d4251', 39);
+  polygon(ctx, g.coastline, land, '#386072', 11);
   polygon(ctx, g.shore, shore);
   polygon(ctx, g.marsh, '#5b734d');
   polygon(ctx, g.paving, '#5b6965');
-  for (const [x, z, h] of g.trees) {
-    ctx.fillStyle = h > 9 ? '#233e3c99' : '#628064ba';
-    ctx.beginPath();
-    ctx.arc(x, z, h * 0.7, 0, 6.29);
-    ctx.fill();
-  }
+  polygon(ctx, s.quay, '#5b6965');
+  if (extent < 625)
+    for (const block of blocks) if (block.aprons?.length) polygon(ctx, block.aprons, '#5b6965');
+  for (const block of blocks)
+    for (const [x, z, h] of block.trees) {
+      if (!nearby(x, z)) continue;
+      ctx.fillStyle = h > 9 ? '#233e3c99' : '#628064ba';
+      ctx.beginPath();
+      ctx.arc(x, z, h * 0.7, 0, 6.29);
+      ctx.fill();
+    }
   for (const [x, z, yaw, len, w] of s.piers) {
     ctx.save();
     ctx.translate(x, z);
@@ -65,18 +79,20 @@ function baseMap(s) {
   ctx.lineWidth = 3.6;
   ctx.strokeStyle = '#cfb586';
   ctx.stroke();
-  for (const [x, z, yaw, w, d] of g.cottages) {
-    ctx.save();
-    ctx.translate(x, z);
-    ctx.rotate(-yaw);
-    ctx.fillStyle = '#253942';
-    ctx.fillRect(-w / 2 + 1, -d / 2 + 2, w, d);
-    ctx.fillStyle = '#748683';
-    ctx.fillRect(-w / 2, -d / 2, w, d);
-    ctx.fillStyle = '#89958b';
-    ctx.fillRect(-w / 2, -d / 2, w / 2, d);
-    ctx.restore();
-  }
+  for (const block of blocks)
+    for (const [x, z, yaw, w, d] of block.cottages) {
+      if (!nearby(x, z)) continue;
+      ctx.save();
+      ctx.translate(x, z);
+      ctx.rotate(-yaw);
+      ctx.fillStyle = '#253942';
+      ctx.fillRect(-w / 2 + 1, -d / 2 + 2, w, d);
+      ctx.fillStyle = '#748683';
+      ctx.fillRect(-w / 2, -d / 2, w, d);
+      ctx.fillStyle = '#89958b';
+      ctx.fillRect(-w / 2, -d / 2, w / 2, d);
+      ctx.restore();
+    }
   ctx.fillStyle = '#e9cda2';
   ctx.beginPath();
   for (let j = 0; j < 8; j++) {
@@ -88,6 +104,10 @@ function baseMap(s) {
     ctx.save();
     ctx.translate(x, z);
     ctx.rotate(-yaw);
+    if (kind === 'diner') {
+      ctx.restore();
+      continue;
+    }
     ctx.fillStyle = '#58666a';
     ctx.fillRect(-w / 2, -d / 2, w, d);
     if (kind === 'court') {
@@ -99,6 +119,14 @@ function baseMap(s) {
     }
     ctx.restore();
   }
+  if (s.townOutlines)
+    polygon(
+      ctx,
+      s.townOutlines.map((ring) => [ring]),
+      '#acac96',
+      '#415153',
+      0.69
+    );
   for (let edge of [true, false]) {
     for (const [, w, line] of g.roads) {
       path(ctx, line);
@@ -107,18 +135,25 @@ function baseMap(s) {
       ctx.stroke();
     }
   }
+  ctx.restore();
   return map;
 }
 
 const names = {
+  icecream: ['Drawbridge Ice Cream', -1, -0.4],
+  mystic: ['Downtown Mystic', -1, 1.12],
+  bridge: ['Drawbridge', 1, 1.76],
+  fisherman: ['The Fisherman', -1, -1.73],
+  esker: ['Esker Point Beach', 1, 0.35],
+  noank: ['Noank', 1, -1.17],
   home: ['Home', 1, -1],
   garage: ['Torres Auto', -1, 0.2],
   shop: ['Lucky Mart', 1, 0.52],
   office: ['Bell Storage', -1, -0.71],
   court: ['Pinewood Park', -1, 1.46],
   island: ['Island Circle', -1, -0.73],
-  main: ['Main Beach', -1, 1.33],
-  diner: ['Sunnyside', 1, -0.7],
+  casino: ['GLP Casino', 1, -0.88],
+  main: ['Main Beach', -1, 0.32],
   south: ['South Beach', -1, 1.54],
   east: ['East Dock', 1, 0.35],
   point: ['Clubhouse Point', 1, -0.06],
@@ -130,7 +165,7 @@ export class CoastMap {
   constructor(s, marker) {
     this.s = s;
     this.mark = marker;
-    this.map = baseMap(s);
+    this.inset = document.createElement('canvas');
     this.region = $('bigmap');
     this.radar = $('radar');
     this.region.width = this.region.height = 1024;
@@ -164,10 +199,13 @@ export class CoastMap {
       const near = s.net.nearest(p);
       return v(near.x, 0, near.z);
     }
+    if (hit) p.label = hit.loc.label;
     if (!hit) {
       const nearest = s.net.nearest(p);
       if (nearest.dist < Math.max(7, this.radius * 0.047)) return v(nearest.x, 0, nearest.z);
-      for (const [x, z, a, w, d] of s.geo.cottages) {
+      for (const [x, z, a, w, d] of s.region.at(p)?.cottages?.length
+        ? s.region.at(p).cottages
+        : s.geo.cottages) {
         const dx = p.x - x,
           dz = p.z - z;
         if (
@@ -262,7 +300,9 @@ export class CoastMap {
     const s = this.s,
       p = s.position();
     if (!large && s.time - this.last < 0.06) return;
-    if (!large) this.last = s.time;
+    // Time is paused on the map. A visit or a new route must invalidate
+    // the radar immediately, even before the next simulation step.
+    this.last = large ? -1 : s.time;
     const canvas = large ? this.region : this.radar;
     const ctx = canvas.getContext('2d'),
       r = canvas.width * 0.5;
@@ -281,7 +321,17 @@ export class CoastMap {
     ctx.scale(scale, scale);
     if (!large) ctx.rotate(s.yaw);
     ctx.translate(-focal.x, -focal.z);
-    ctx.drawImage(this.map, center.x - half, center.z - half, 2 * half, 2 * half);
+    if (radius > 268) {
+      this.map ??= baseMap(s, center, half, 2208);
+      ctx.drawImage(this.map, center.x - half, center.z - half, 2 * half, 2 * half);
+    } else {
+      const extent = 395;
+      if (!this.anchor || distance(focal, this.anchor) > extent - radius - 15) {
+        this.anchor = v(focal.x, 0, focal.z);
+        baseMap(s, this.anchor, extent, 1024, this.inset);
+      }
+      ctx.drawImage(this.inset, this.anchor.x - extent, this.anchor.z - extent, extent * 2, extent * 2);
+    }
     ctx.lineCap = ctx.lineJoin = 'round';
     const pathStyle = (pts, color, w) => {
       ctx.beginPath();
@@ -297,10 +347,15 @@ export class CoastMap {
       ctx.setLineDash([]);
     }
     if (s.tour) {
-      const { route, i } = s.tour;
-      const line = large ? route : Array.from({ length: 136 }, (_, j) => route[(i + j) % route.length]);
+      const { route, i, finish, destination } = s.tour;
+      const line = destination
+        ? route.slice(Math.min(i, finish), large ? finish + 1 : Math.min(finish + 1, i + 136))
+        : large
+          ? route
+          : Array.from({ length: 136 }, (_, j) => route[(i + j) % route.length]);
       pathStyle(line, '#201e21af', large ? 12 : 10);
       pathStyle(line, gold, large ? 7 : 6);
+      if (destination) this.mark(ctx, destination, size * 1.53, gold, 'pin');
     }
     for (const car of s.cars) {
       if (car === s.riding || car.inactive) continue;
@@ -401,7 +456,7 @@ export class CoastMap {
     }
     const me = px(s.position()),
       end = s.goal ? px(s.goal.point) : null;
-    const small = this.region.getBoundingClientRect().width < 280;
+    const small = this.region.getBoundingClientRect().width < 343;
     ctx.font = '800 ' + (small ? 45 : 33) + 'px "Barlow Condensed",sans-serif';
     const used = [];
     for (const [key, [name, dx, dz]] of Object.entries(names)) {
@@ -409,13 +464,30 @@ export class CoastMap {
         pt = px(loc);
       if (Math.abs(pt.x - r) > r || Math.abs(pt.z - r) > r) continue;
       if (this.radius > 717 && ['lot', 'marina', 'lagoon'].includes(key)) continue;
+      if (
+        this.radius > 1490 &&
+        ![
+          'home',
+          'mystic',
+          'icecream',
+          'noank',
+          'fisherman',
+          'esker',
+          'casino',
+          'main',
+          'south',
+        ].includes(key)
+      )
+        continue;
       const short = {
+        icecream: 'Ice Cream',
+        mystic: 'Mystic',
         court: 'Park',
         garage: 'Torres',
         island: 'Island',
         office: 'Depot',
         shop: 'Market',
-        diner: 'Diner',
+        casino: 'Casino',
         east: 'East Dock',
         point: 'Point',
       };
@@ -429,7 +501,18 @@ export class CoastMap {
       for (let j = 0; j < 3 && overlaps(); j++) z += (dz < 0 ? -1 : 1) * (h + 8);
       if (overlaps() || z < 22 || z > 2 * r - 22) continue;
       used.push({ x, z, w });
-      const color = ['shop', 'garage', 'diner', 'office', 'court', 'lot'].includes(key) ? cream : teal;
+      const color = [
+        'icecream',
+        'fisherman',
+        'shop',
+        'garage',
+        'casino',
+        'office',
+        'court',
+        'lot',
+      ].includes(key)
+        ? cream
+        : teal;
       if (distance(pt, me) > 30 && (!end || distance(pt, end) > 28)) {
         ctx.lineWidth = 3;
         ctx.strokeStyle = color;
@@ -449,10 +532,10 @@ export class CoastMap {
     }
     const measure = [500, 250, 100, 50, 25, 10].find((d) => d * scale <= 176);
     ctx.fillStyle = cream;
-    ctx.fillRect(36, r * 2 - 48, measure * scale, 4);
-    ctx.textAlign = 'left';
+    ctx.fillRect(r - measure * scale * 0.5, r * 2 - 48, measure * scale, 4);
+    ctx.textAlign = 'center';
     ctx.font = '600 24px "IBM Plex Mono",monospace';
-    ctx.fillText(measure + ' m', 36, r * 2 - 76);
+    ctx.fillText(measure + ' m', r, r * 2 - 76);
     ctx.textAlign = 'center';
     this.mark(ctx, { x: 56, z: 62 }, 15, cream, 'arrow');
     ctx.fillText('N', 56, 105);

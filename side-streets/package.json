@@ -1,7 +1,7 @@
 {
   "name": "side-streets",
-  "description": "A physics-based driving and exploration game set in Groton Long Point and Briar Glen.",
-  "version": "1.1.1",
+  "description": "A browser driving and exploration game set in Groton Long Point, Noank, downtown Mystic and Briar Glen.",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -18,7 +18,8 @@
     "test": "npm run build && node --test test/*.test.js",
     "test:drive": "node test/coastal-drive.mjs",
     "test:browser": "node test/browser.mjs",
-    "format": "prettier --write src/*.js src/*.html src/*.css test/*.js test/*.mjs vite.config.mjs"
+    "format": "prettier --write src/*.js src/*.html src/*.css test/*.js test/*.mjs vite.config.mjs",
+    "test:mystic": "node test/mystic-drive.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.19.3",

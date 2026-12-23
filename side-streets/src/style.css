@@ -1150,12 +1150,12 @@ h2 {
   text-align: center;
   letter-spacing: -0.01em;
 }
-#contracts {
+:is(#contracts, #destinations) {
   display: flex;
   flex-direction: column;
   gap: 5px;
 }
-#contracts button {
+:is(#contracts, #destinations) button {
   width: 100%;
   justify-content: space-between;
   align-items: center;
@@ -1167,16 +1167,16 @@ h2 {
   font-size: clamp(16px, 2.4vh, 22px);
   letter-spacing: 0.028em;
 }
-#contracts button small {
+:is(#contracts, #destinations) button small {
   font: 600 14px var(--mono);
   color: #83dec0;
 }
-#contracts button.selected {
+:is(#contracts, #destinations) button.selected {
   background: #37413e;
   border-left-color: var(--gold);
   color: var(--gold);
 }
-#contracts button:hover {
+:is(#contracts, #destinations) button:hover {
   background: #384955;
 }
 #description {
@@ -1262,12 +1262,12 @@ h2 {
     font-size: 14px;
     margin-top: 10px;
   }
-  #contracts {
+  :is(#contracts, #destinations) {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 5px;
   }
-  #contracts button {
+  :is(#contracts, #destinations) button {
     font-size: 15px;
     letter-spacing: 0;
     flex-direction: column;
@@ -1276,7 +1276,7 @@ h2 {
     padding: 4px;
     min-height: 46px;
   }
-  #contracts button small {
+  :is(#contracts, #destinations) button small {
     font-size: 11px;
   }
   .back,
@@ -1342,12 +1342,12 @@ h2 {
   #bigmap {
     width: min(100%, 55vh);
   }
-  #contracts {
+  :is(#contracts, #destinations) {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 5px;
   }
-  #contracts button {
+  :is(#contracts, #destinations) button {
     font-size: 15px;
     line-height: 1;
     min-height: 43px;
@@ -1356,7 +1356,7 @@ h2 {
     gap: 3px;
     padding: 4px;
   }
-  #contracts button small {
+  :is(#contracts, #destinations) button small {
     font-size: 11px;
   }
   .mapFoot {
@@ -1467,8 +1467,8 @@ h2 {
     padding: 0.4em 0.1em;
   }
   .coastal #coverCopy {
-    font-size: min(9.4vw, 14.7vh);
-    top: 46%;
+    font-size: min(9vw, 13.35vh);
+    top: 46.3%;
   }
   .coastal .town {
     margin-bottom: 0.85em;
@@ -1602,4 +1602,60 @@ h2 {
 
 .coastal .keyart {
   --cover-art: url('./point.webp');
+}
+
+#mapTabs {
+  display: flex;
+  gap: 5px;
+  margin-bottom: clamp(5px, 1.3vh, 12px);
+}
+#mapTabs button {
+  color: var(--cream);
+  font-size: clamp(16px, 2.33vh, 21px);
+  letter-spacing: 0.036em;
+  border-radius: 3px;
+  min-height: 35px;
+  background: #283a44;
+  padding: 4px;
+  flex: 1;
+}
+#mapTabs button:nth-child(2) {
+  flex: 1.37;
+}
+#mapTabs button[aria-pressed='true'] {
+  background: var(--gold);
+  color: var(--ink);
+}
+#mapTabs button:hover,
+#mapTabs button.navfocus {
+  outline: 2px solid var(--cream);
+  outline-offset: 1px;
+}
+#destinations button:disabled {
+  opacity: 0.55;
+}
+#destinations button.navfocus,
+#destinations button:enabled:hover {
+  background: #38505d;
+}
+@media (orientation: landscape) and (max-height: 585px) {
+  #mapTabs button {
+    min-height: 30px;
+    font-size: 15px;
+    padding: 2px;
+  }
+  .coastal #description {
+    margin-top: 6px;
+    min-height: 2.53em;
+    line-height: 1.24;
+  }
+}
+@media (orientation: portrait) and (max-width: 620px) {
+  #mapTabs button {
+    min-height: 32px;
+  }
+  .coastal #description {
+    margin-top: 7px;
+    min-height: 2.76em;
+  }
 }

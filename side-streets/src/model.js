@@ -30,6 +30,18 @@ export function mesh(parent, shape, mat, x = 0, y = 0, z = 0, shadows = true) {
 }
 // Static geometry is baked into small spatial batches. The same builder makes
 // local-space models for dynamic rigid bodies and repeated instances.
+// WebGL 2 converts these normalized integer attributes during the
+// vertex fetch. Keep positions in meters at full floating point precision.
+export function packed(values, size = 3, signed = false) {
+  const ArrayType = signed ? Int16Array : Uint16Array;
+  const scale = signed ? 32767 : 65535;
+  const out = new ArrayType(values.length);
+  for (let i = 0; i < out.length; i++) {
+    const value = signed ? Math.max(-1, values[i]) : Math.max(0, values[i]);
+    out[i] = Math.round(Math.min(value, 1) * scale);
+  }
+  return new T.BufferAttribute(out, size, true);
+}
 export class Model {
   constructor() {
     this.p = [];
@@ -117,11 +129,29 @@ export class Model {
     for (let i = 2; i < points.length; i++) this.i.push(start, start + i - 1, start + i);
     return this;
   }
+  // The alpha channel describes glass coverage in the town shader. Only
+  // meshes with windows need it. Opaque batches keep their three floats.
+  pane(col, ...points) {
+    const start = this.p.length / 3;
+    (this.windows ??= []).push([start, points.length]);
+    return this.face(col, ...points);
+  }
   geometry() {
     const geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.Float32BufferAttribute(this.p, 3));
-    geo.setAttribute('normal', new T.Float32BufferAttribute(this.n, 3));
-    geo.setAttribute('color', new T.Float32BufferAttribute(this.c, 3));
+    geo.setAttribute('normal', packed(this.n, 3, true));
+    if (this.windows) {
+      const rgba = new Float32Array((this.c.length / 3) * 4);
+      for (let i = 0, j = 0; i < this.c.length;) {
+        rgba[j++] = this.c[i++];
+        rgba[j++] = this.c[i++];
+        rgba[j++] = this.c[i++];
+        rgba[j++] = 1;
+      }
+      for (const [start, n] of this.windows)
+        for (let j = start; j < start + n; j++) rgba[j * 4 + 3] = 0.74;
+      geo.setAttribute('color', packed(rgba, 4));
+    } else geo.setAttribute('color', packed(this.c));
     geo.setIndex(this.i);
     geo.computeBoundingSphere();
     return geo;

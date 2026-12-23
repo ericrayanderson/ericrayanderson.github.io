@@ -1,3 +1,5 @@
+import { streetscape, reflection } from './glazing.js';
+import { coastalShade } from './shade.js';
 import * as T from 'three';
 import { v, random } from './math.js';
 
@@ -96,60 +98,14 @@ export function daylight(scene, renderer, lightweight, coast = false) {
   return function update(pos, camera, time) {
     sky.position.copy(camera.position);
     uniforms.time.value = time;
-    const focus = v(Math.round(pos.x / 4) * 4, 0, Math.round(pos.z / 4) * 4);
+    const focus = v(
+      Math.round(pos.x / 4) * 4,
+      coast ? Math.round(pos.y / 4) * 4 : 0,
+      Math.round(pos.z / 4) * 4
+    );
     sun.position.copy(sunDirection).multiplyScalar(62).add(focus);
     sun.target.position.copy(focus);
   };
-}
-// Bake a soft contact shadow for permanent scenery once. This gives trees,
-// cottages and hedges some weight beyond the dynamic shadow-map radius.
-function coastalShade(sim) {
-  const field = document.createElement('canvas');
-  field.width = field.height = 1536;
-  const ctx = field.getContext('2d');
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, 1536, 1536);
-  ctx.setTransform(0.75, 0, 0, 0.75, 768, 696);
-  ctx.fillStyle = '#000';
-  function patch(p, yaw, w, d, strength) {
-    ctx.save();
-    ctx.translate(p.x, p.z);
-    ctx.rotate(-yaw);
-    for (const grow of [1.51, 0.75, 0.084]) {
-      ctx.globalAlpha = strength / 3;
-      ctx.fillRect(-w * 0.5 - grow, -d * 0.5 - grow, w + 2 * grow, d + 2 * grow);
-    }
-    ctx.restore();
-  }
-  function canopy(p, h) {
-    ctx.save();
-    ctx.translate(p.x, p.z);
-    for (const [offset, radius, opacity] of [
-      [0, 0.205, 0.29],
-      [0.34, 0.52, 0.102],
-      [0.61, 0.51, 0.168],
-    ]) {
-      ctx.globalAlpha = opacity;
-      ctx.beginPath();
-      ctx.arc(h * offset * 0.836, -h * offset * 0.942, h * radius, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-  for (const e of sim.district) {
-    if (e.isTree) canopy(e.p, e.h);
-    else if (e.style) patch(e.p, e.yaw, 2.94, 0.99, 0.29);
-    else patch(e.p, e.yaw, e.w, e.d, 0.476);
-  }
-  for (const e of sim.decor) {
-    if (e.kind === 'oak' || e.kind === 'pine') canopy(e.p, e.h);
-    if (e.kind === 'garden') canopy(e.p, e.r * 1.55);
-    if (e.kind === 'fieldstone') patch(e.p, e.yaw, e.len, 0.44, 0.32);
-  }
-  patch(sim.homePoint, 0, 12.74, 12.74, 0.465);
-  const tex = new T.CanvasTexture(field);
-  tex.flipY = false;
-  return tex;
 }
 export function townMaterial(sim) {
   const m = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
@@ -163,9 +119,14 @@ export function townMaterial(sim) {
   grain.generateMipmaps = true;
   grain.needsUpdate = true;
   const coast = sim?.geo ? coastalShade(sim) : null;
+  const streetProfile = coast ? streetscape(sim) : null;
   if (coast) m.defines = { ...m.defines, COASTAL: 1 };
   m.onBeforeCompile = (shader) => {
-    if (coast) shader.uniforms.staticShade = { value: coast };
+    if (coast) {
+      shader.uniforms.streetProfile = { value: streetProfile };
+      shader.uniforms.staticShade = { value: coast.map };
+      shader.uniforms.shadeUV = { value: coast.uv };
+    }
     shader.uniforms.grainTex = { value: grain };
     shader.vertexShader =
       'varying vec3 townPos;\n' +
@@ -174,7 +135,7 @@ export function townMaterial(sim) {
         '#include <begin_vertex>\n townPos=position;'
       );
     shader.fragmentShader =
-      'varying vec3 townPos;\nuniform sampler2D grainTex; uniform sampler2D staticShade;\n' +
+      'varying vec3 townPos;\nuniform sampler2D grainTex; uniform sampler2D streetProfile; uniform sampler2D staticShade; uniform vec4 shadeUV;\n' +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `
@@ -188,8 +149,8 @@ export function townMaterial(sim) {
         float level=townPos.y*5.36;
         float fade=1.-smoothstep(.067,.52,fwidth(level));
         vec3 paint=diffuseColor.rgb;
-        if(townPos.y<.098){
-          float shade=texture2D(staticShade,(townPos.xz+vec2(1024.,928.))/2048.).r;
+        if(townPos.y<.15){
+          float shade=texture2D(staticShade,(townPos.xz+shadeUV.xy)*shadeUV.zw).r;
           float variance=texture2D(grainTex,p*.00083).r-.5;
           float blades=texture2D(grainTex,p*.063).r-.5;
           diffuseColor.rgb*=mix(vec3(1.), vec3(.423,.511,.66),1.-shade);
@@ -206,6 +167,11 @@ export function townMaterial(sim) {
         }
       #endif
     `
+      );
+    if (coast)
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        reflection + '\n#include <opaque_fragment>'
       );
   };
   return m;

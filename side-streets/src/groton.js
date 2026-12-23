@@ -1,8 +1,15 @@
 import geo from './groton.json' with { type: 'json' };
 import { site as v, lift } from './elevation.js';
-import { local, distance } from './math.js';
+import { casino, casinoPaving, beachColors } from './casino.js';
+import { distance } from './math.js';
 import { StreetNetwork, circuitThrough } from './streets.js';
 import { coastalGround } from './ground.js';
+import { townPaving } from './square.js';
+import { downtown } from './mystic.js';
+import { roadside } from './route215.js';
+import { drawbridge } from './bridge.js';
+import { eskerPoint } from './esker.js';
+import { Region } from './region.js';
 import { cedarHome } from './cedar.js';
 import { district } from './cottages.js';
 import { park, business, yard } from './neighborhood.js';
@@ -65,17 +72,28 @@ export const beachLoop = [
   [-34, 417],
 ];
 export function buildGroton(s) {
-  s.geo = geo;
+  const region = (s.region = new Region());
+  const extra = region.data;
+  s.geo = {
+    ...geo,
+    bounds: extra.bounds,
+    coastline: extra.map,
+    shore: [...geo.shore, ...extra.esker],
+    parking: [...geo.parking],
+  };
+  s.casinoLots = casinoPaving();
+  s.quay = [...s.casinoLots, ...townPaving()];
+  s.customSites = new Set(['688.9,-580.2', '750,-551.6']);
   s.net = new StreetNetwork(geo.roads);
   s.places = {};
   s.stops = {};
-  s.buildings = geo.cottages.length + 1;
+  s.buildings = geo.cottages.length + extra.cottages.length + 1;
   coastalGround(s);
   cedarHome(s);
-  district(s);
+  district(s, beachColors);
   const locate = (id, label, x, z) => (s.places[id] = { x, z, label });
   locate('home', 'Home', s.spawn.x, s.spawn.z);
-  for (const kind of ['market', 'garage', 'diner', 'depot', 'yard', 'court']) {
+  for (const kind of ['market', 'garage', 'depot', 'yard', 'court']) {
     const [x, z, yaw] = geo.sites[kind];
     const p = v(x, 0, z);
     if (kind === 'court') {
@@ -84,19 +102,11 @@ export function buildGroton(s) {
     } else if (kind === 'yard') {
       yard(s, p);
       locate('lot', 'Freight Yard', x, z);
-    } else {
-      business(s, p, kind, yaw);
-      if (kind === 'diner') {
-        const pt = local(p, yaw);
-        s.art('club', pt(0, 5.34, -9), yaw);
-        for (const k of [-1, 1]) s.fix(pt(7.5 * k, 6.395, -9), [14.9, 2.11, 16.1], yaw);
-      }
-    }
+    } else business(s, p, kind, yaw);
   }
   for (const [id, label, point] of [
     ['shop', 'Lucky Mart', s.stops.parcel],
     ['garage', 'Torres Auto', s.stops.repo],
-    ['diner', 'Sunnyside', s.stops.cash],
     ['office', 'Bell Storage', s.repo.spawnPosition],
   ])
     locate(id, label, point.x, point.z);
@@ -109,6 +119,24 @@ export function buildGroton(s) {
   locate('lagoon', 'Lagoon', 162, 715);
   waterfront(s);
   roadFurniture(s);
+  const entry = casino(s);
+  locate('casino', 'Groton Long Point Casino', entry.x, entry.z);
+  // The Point's poles, service roads and private driveways are now placed.
+  // All directions, wheels and recovery queries share the combined graph.
+  s.geo.roads = [...geo.roads, ...extra.roads];
+  s.net = new StreetNetwork(s.geo.roads);
+  eskerPoint(s);
+  drawbridge(s);
+  downtown(s);
+  roadside(s);
+  s.parkingGround();
+  s.streamDistrict(s.spawn);
+  locate('esker', 'Esker Point Beach', 765.5, -538.2);
+  locate('fisherman', 'The Fisherman', 705.4, -588.2);
+  locate('noank', 'Noank', 1660, -1080);
+  locate('icecream', 'Mystic Drawbridge Ice Cream', 3339, -4312);
+  locate('bridge', 'Mystic River Bascule Bridge', 3371.6, -4301.2);
+  locate('mystic', 'Downtown Mystic', 3259.2, -4312.63);
 
   // A clockwise, continuous run past both beaches and through the marshes.
   const circuit = circuitThrough(s.net, shoreLoop, 0).map(lift);

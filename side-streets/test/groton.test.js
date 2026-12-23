@@ -6,7 +6,7 @@ import R from '@dimforge/rapier3d-compat';
 import { site, lift, elevation, roadRotation } from '../src/elevation.js';
 import { Game } from '../src/game.js';
 import { shoreMix } from '../src/sound.js';
-import { v, vec, up, down, local, distance, heading, rotate, front, stepTime } from '../src/math.js';
+import { v, vec, up, down, local, distance, heading, front, stepTime } from '../src/math.js';
 import { findFocus, seatPlayer } from '../src/player.js';
 import { resetCar } from '../src/vehicle.js';
 import { steerTraffic } from '../src/traffic.js';
@@ -30,6 +30,16 @@ function point(t, ambient = false) {
   };
   return s;
 }
+// Streaming physics shapes enter Rapier's query pipeline on a world step.
+// Sweep enough of the next block to check the very first point of each edge.
+function visit(s, p, interiors = false) {
+  if (s.surveySpot && distance(s.surveySpot, p) < 63) return;
+  s.surveySpot = p.clone();
+  if (interiors) s.streamDistrict(p, true);
+  else s.streamGround(p, true);
+  s.world.step(s.queue);
+  s.queue.drainContactForceEvents(() => {});
+}
 const relative = (p, door) => vec(p).sub(door.base).applyAxisAngle(up, -door.yaw);
 
 test('the Point has a single connected street network with pavement under every road', (t) => {
@@ -50,7 +60,8 @@ test('the Point has a single connected street network with pavement under every 
     metres += edge.len;
     for (let i = 0; i < edge.len; i += 2.09) {
       const p = site(edge.a.x + (edge.dx * i) / edge.len, 0.1, edge.a.z + (edge.dz * i) / edge.len);
-      assert.ok(s.isLand(p), edge.name);
+      visit(s, p);
+      assert.ok(s.isLand(p), edge.name + ' at ' + p.x + ',' + p.z);
       assert.equal(s.groundAt(p), 'road', edge.name);
       assert.ok(
         s.world.castRay(
@@ -63,11 +74,11 @@ test('the Point has a single connected street network with pavement under every 
           undefined,
           ground
         ),
-        edge.name
+        edge.name + ' at ' + p.x + ',' + p.z
       );
     }
   }
-  assert.ok(metres > 15500);
+  assert.ok(metres > 49500);
   s.goal = { point: s.stops.parcel };
   const nav = net.directions(s);
   assert.ok(nav.length > 290 && nav.length < 650);
@@ -147,6 +158,7 @@ test('the coupe clears the traffic and scenic circuits, including parked vehicle
       );
       for (const side of [-1, 1]) {
         const p = lift(at(side * offset, 0, 0));
+        visit(s, p, true);
         const hit = s.world.intersectionWithShape(
           p,
           roadRotation(p, edge.yaw),
@@ -163,13 +175,14 @@ test('the coupe clears the traffic and scenic circuits, including parked vehicle
   }
   const routes = new Set(s.cars.filter((car) => car.traffic).map((car) => car.traffic.route));
   routes.add(circuitThrough(s.net, scenicLoop));
-  assert.equal(routes.size, 7);
+  assert.equal(routes.size, 10);
   for (const path of routes) {
     for (const [i, p] of path.entries()) {
       const yaw = heading(path[(i + 1) % path.length].clone().sub(p));
+      visit(s, p);
       const hit = s.world.intersectionWithShape(
         lift(p.clone().setY(0.741)),
-        rotate(yaw),
+        roadRotation(p, yaw),
         shape,
         undefined,
         undefined,
@@ -193,6 +206,7 @@ test('traffic rounds the sharp left onto North Street without waiting for a post
   const i = (corner + lane.length - 29) % lane.length;
   const p = lane[i],
     yaw = heading(lane[(i + 1) % lane.length].clone().sub(p));
+  s.player.setTranslation(site(163, 1.03, -183), true);
   traffic.i = i;
   resetCar(car, site(p.x, 0.63, p.z), yaw);
   car.body.setRotation(roadRotation(p, yaw), true);

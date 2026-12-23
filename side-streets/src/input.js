@@ -232,6 +232,7 @@ export class Controls {
       lookX,
       lookY,
       steer: x,
+      touchDrive: this.mode === 'touch',
       actionHeld: !!(k('KeyF') || press(2) || down('action')),
       rear: !!(press(11) || k('KeyR')),
       throttle: clamp(Math.max(kz, trigger(7), press(0), Number(down('gas'))), 0, 1),

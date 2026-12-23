@@ -1,7 +1,16 @@
-import grid from './terrain.json' with { type: 'json' };
+import grid from './survey.json' with { type: 'json' };
 import { clamp, v, rotate, up } from './math.js';
 
-const { x: left, z: top, step, width: w, height: h, cm } = grid;
+const { x: left, z: top, step, width: w, height: h } = grid;
+// The two byte planes in survey.json share a centimetre datum. Decode
+// once into a typed array. No terrain image or network request is needed.
+const cm = new Uint16Array(w * h);
+{
+  const data = atob(grid.packed);
+  if (data.length !== cm.length * 2) throw new Error('Incomplete terrain survey');
+  for (let i = 0; i < cm.length; i++)
+    cm[i] = data.charCodeAt(i) + (data.charCodeAt(i + cm.length) << 8);
+}
 // Keep the same diagonal for sampling, rendering and physical contact.
 // z increases southward, as in the road graph.
 export function elevation(x, z) {

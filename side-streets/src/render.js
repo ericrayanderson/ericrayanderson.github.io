@@ -2,6 +2,7 @@ import * as T from 'three';
 import R from '@dimforge/rapier3d-compat';
 import { vec, quat, up, down, front, right, distance, clamp, damp, rotate } from './math.js';
 import { drawCoast } from './ground.js';
+import { landmarksView } from './landmarks.js';
 import { districtView } from './cottages.js';
 import { skiffModels } from './shore.js';
 import { landscape } from './landscape.js';
@@ -48,9 +49,10 @@ export class View {
     if (sim.geo) {
       this.wave = drawCoast(sim, scene, town);
       this.district = districtView(sim, scene, town);
+      this.landmarks = landmarksView(sim, scene, town);
       this.skiffs = skiffModels(sim, scene, mat);
     }
-    this.chunks = landscape(sim, scene, town);
+    this.scenery = landscape(sim, scene, town);
     this.sync = furniture(scene, sim, mat, glass);
     this.actor = makeActor(scene, mat);
     this.people = sim.people.map((o) => makeActor(scene, mat, o.color));
@@ -251,14 +253,11 @@ export class View {
     if (sim.geo) {
       this.wave(sim.time, p);
       this.district(p, this.economy, this.mobile);
+      this.landmarks(p);
       this.skiffs(p);
     }
     const limit = this.economy ? (sim.geo ? 59 : 46) : this.mobile ? 67 : 87;
-    for (const chunk of this.chunks) {
-      const d = distance(p, chunk.center);
-      chunk.visible = d < limit;
-      if (chunk.lod) chunk.lod.visible = !chunk.visible && d < (sim.geo ? 235 : 176);
-    }
+    this.scenery(p, limit);
     if (this.economy) {
       this.renderer.shadowMap.autoUpdate = false;
       if (!this.lastShadow || sim.time - this.lastShadow > 0.18) {
@@ -266,7 +265,7 @@ export class View {
         this.renderer.shadowMap.needsUpdate = true;
       }
     }
-    this.cars(p, this.cockpit, this.economy);
+    this.cars(p, this.cockpit, this.economy, this.frustum);
     this.sync(p, this.frustum, this.economy);
     this.fx(dt);
     this.shadows(p);

@@ -2,10 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>Side Streets • Groton Long Point</title>
+    <title>Side Streets • Groton Long Point to Mystic</title>
     <meta
       name="description"
-      content="A physics-driven open-world driving game. Explore Groton Long Point on foot or behind the wheel. Play in your browser with a keyboard, gamepad or touch."
+      content="A physics-driven open-world driving game. Explore Groton Long Point, Noank and downtown Mystic on foot or behind the wheel. Play in your browser with a keyboard, gamepad or touch."
     />
     <meta name="theme-color" content="#11171b" />
     <meta
@@ -18,7 +18,7 @@
     <meta property="og:title" content="Side Streets" />
     <meta
       property="og:description"
-      content="Explore Groton Long Point by car or on foot. Follow the coast on Scenic Drive, take a job or set your own route."
+      content="Drive from Groton Long Point through Noank to downtown Mystic. Stop at the Casino, play volleyball at Esker Point Beach or open the drawbridge."
     />
     <meta property="og:image" content="https://ericrayanderson.github.io/side-streets/preview.jpg" />
     <link
@@ -90,7 +90,7 @@
         />
       </symbol>
     </svg>
-    <canvas id="game" aria-label="Groton Long Point 3D game"></canvas>
+    <canvas id="game" aria-label="Groton Long Point to Mystic 3D game"></canvas>
     <main id="title">
       <div class="keyart"></div>
       <div id="coverCopy">
@@ -103,6 +103,9 @@
           </button>
           <button class="secondary" id="tour" hidden>
             <svg><use href="#ic-road" /></svg><span>Scenic Drive</span>
+          </button>
+          <button class="secondary" id="mystic" hidden>
+            <svg><use href="#ic-pin" /></svg><span>Mystic Drive</span>
           </button>
           <button class="secondary" id="help">
             <svg><use href="#ic-pad" /></svg>CONTROLS
@@ -243,8 +246,14 @@
             <div id="mapTip"></div>
           </div>
           <div id="choices">
-            <h3>Jobs &amp; activities</h3>
+            <h3 id="jobsHeading">Jobs &amp; activities</h3>
+            <nav id="mapTabs" aria-label="Map options" hidden>
+              <button data-tab="jobs" aria-pressed="true">Jobs</button>
+              <button data-tab="route" aria-pressed="false">Directions</button>
+              <button data-tab="visit" aria-pressed="false">Visit</button>
+            </nav>
             <div id="contracts"></div>
+            <div id="destinations" hidden></div>
             <p id="description"></p>
           </div>
         </div>

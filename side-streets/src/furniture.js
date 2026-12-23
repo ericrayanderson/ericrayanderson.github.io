@@ -15,6 +15,57 @@ export function propModel(obj) {
   const b = (...args) => m.box(...args);
   const t = (...args) => m.tube(...args);
   switch (obj.kind) {
+    case 'bollard':
+      t(black, 0, -0.504, 0, 0.142, 0.038, 8);
+      t(0xf7ac19, 0, 0, 0, 0.049, 1.036, 8);
+      for (let i = 0; i < 2; i++) t(white, 0, 0.37 - i * 0.197, 0, 0.051, 0.087, 8);
+      break;
+    case 'bicycle': {
+      const color = obj.color || 0xae402e;
+      for (const k of [-1, 1]) {
+        const z = 0.54 * k;
+        m.ring(black, 0, -0.204, z, 0.309, 0.031, ry, 18);
+        m.ring(0xb3b3ad, 0, -0.204, z, 0.279, 0.014, ry, 18);
+        t(iron, 0, -0.204, z, 0.034, 0.138, 7, rz);
+        for (let j = 0; j < 6; j++) {
+          const y = Math.sin(j * 0.524) * 0.282,
+            dz = Math.cos(j * 0.524) * 0.282;
+          m.rod(0xa8aaa7, [0, -0.204 - y, z - dz], [0, -0.204 + y, z + dz], 0.005, 3);
+        }
+        m.rod(color, [0.062 * k, -0.204, -0.54], [0.03 * k, 0.238, -0.434], 0.022);
+        m.rod(color, [0.06 * k, -0.204, 0.54], [0.027 * k, 0.25, 0.183], 0.018);
+        m.rod(color, [0.06 * k, -0.204, 0.54], [0.033 * k, -0.22, 0.096], 0.017);
+        b(black, 0.139 * k, -0.224 + 0.135 * k, 0.096, 0.128, 0.035, 0.071);
+        m.rod(iron, [0.044 * k, -0.222, 0.096], [0.09 * k, -0.224 + 0.135 * k, 0.096], 0.015);
+        b(black, 0.248 * k, 0.474, -0.427, 0.123, 0.043, 0.044);
+      }
+      m.rod(color, [0, -0.223, 0.096], [0, 0.223, -0.432], 0.036);
+      m.rod(color, [0, 0.236, 0.182], [0, 0.248, -0.437], 0.028);
+      m.rod(color, [0, -0.223, 0.096], [0, 0.325, 0.211], 0.027);
+      m.rod(iron, [0, 0.15, -0.471], [0, 0.471, -0.394], 0.023);
+      m.rod(iron, [0, -0.106, 0.087], [-0.174, -0.531, 0.125], 0.018);
+      t(iron, 0, 0.471, -0.413, 0.018, 0.574, 6, rz);
+      t(black, 0.044, -0.214, 0.096, 0.092, 0.04, 10, rz);
+      m.blob(0x502921, 0, 0.36, 0.219, 0.101, 0.051, 0.17, undefined, 1);
+      b(0xe53e35, 0, 0.305, 0.341, 0.059, 0.037, 0.041);
+      break;
+    }
+    case 'icecream':
+      t(0xe5a159, 0, -0.051, 0, 0.034, 0.19, 12, undefined, 2.18);
+      for (let i = 0; i < 4; i++)
+        m.ring(0xffc17c, 0, -0.115 + i * 0.039, 0, 0.041 + i * 0.008, 0.0035, rx, 12);
+      m.blob(obj.color, 0, 0.066, 0, 0.079, 0.084, 0.079, undefined, 2);
+      for (let i = 0; i < 7; i++)
+        m.blob(obj.color, 0.057 * Math.sin(i * 0.898), 0.047, 0.057 * Math.cos(i * 0.898), 0.026);
+      break;
+    case 'volleyball':
+      m.blob(0xfffbeb, 0, 0, 0, 0.105, 0.105, 0.105, undefined, 2);
+      for (const side of [-1, 1]) {
+        m.ring(0xf7b52e, 0, side * 0.041, 0, 0.091, 0.012, rx, 22);
+        m.ring(0x244fa5, 0, side * 0.063, 0, 0.077, 0.012, rx, 22);
+        m.ring(0x28549a, side * 0.024, 0, 0, 0.1, 0.004, ry, 22);
+      }
+      break;
     case 'ball':
       m.blob(0xe55d21, 0, 0, 0, 0.122, 0.122, 0.122, undefined, 2);
       for (let q of [undefined, rx, ry]) m.ring(0x351d19, 0, 0, 0, 0.121, 0.0043, q, 24);
@@ -524,8 +575,9 @@ export function furniture(scene, sim, material, glass) {
         !!obj.wreath,
       ].join('/');
       if (!pools.has(key)) {
-        const max =
-          obj.kind === 'ball'
+        const max = obj.flagScale
+          ? 271
+          : obj.sportsBall
             ? 33
             : obj.kind === 'fence' || obj.type === 'door'
               ? 110
@@ -586,13 +638,14 @@ export function furniture(scene, sim, material, glass) {
           obj.cache.copy(obj.body.translation());
           rot.copy(obj.body.rotation());
           scale.set(1, obj.garage ? Math.max(0.024, 1 - obj.fraction) : 1, 1);
+          if (obj.flagScale) scale.setScalar(obj.flagScale);
           obj.pose.compose(obj.cache, rot, scale);
           obj.stationary = true;
         }
         const d = distance(obj.cache, p);
         if (d > max || (economy && d > 39 && max < 85 && obj.kind !== 'glass')) continue;
         if (d > 16) {
-          sphere.set(obj.cache, obj.garage ? 4 : 2.15);
+          sphere.set(obj.cache, obj.flagScale ? obj.dim[1] * 0.69 : obj.garage ? 4 : 2.15);
           if (!frustum.intersectsSphere(sphere)) continue;
         }
         if (obj.streetName && d < 45) {

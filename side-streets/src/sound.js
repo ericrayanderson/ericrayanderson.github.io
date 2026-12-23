@@ -4,7 +4,7 @@ import { clamp, distance } from './math.js';
 // fades smoothly so crossing a seawall never starts a sound abruptly.
 export function shoreMix(geo, p) {
   let d2 = 72 ** 2;
-  for (const polygon of geo.land)
+  for (const polygon of geo.coastline ?? geo.land)
     for (const ring of polygon) {
       for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
         const [x, z] = ring[i],
@@ -177,6 +177,9 @@ export class Sound {
         tone('noise', 3307, 78, 0.49, 1);
         tone('sawtooth', 123, 30, 0.331, 0.3);
         tone('sine', 106, 35, 0.515, 0.9);
+        break;
+      case 'bridge':
+        for (const f of [627, 941, 1542]) tone('sine', f, f * 0.988, 0.89, 0.21);
         break;
       case 'horn':
         for (let f of [331, 412]) tone('sawtooth', f, f * 0.97, 0.52, 0.25);

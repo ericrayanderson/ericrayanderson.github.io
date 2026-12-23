@@ -1,5 +1,6 @@
 import './style.css';
 import R from '@dimforge/rapier3d-compat';
+import { stops, visit, visitRule, placeRoute } from './places.js';
 import { lift } from './elevation.js';
 import { Game } from './game.js';
 import { View } from './render.js';
@@ -25,7 +26,15 @@ if (classic) {
   $('switchTown').textContent = 'Switch to Groton Long Point';
 } else {
   document.body.classList.add('coastal');
+  $('jobsHeading').hidden = true;
+  $('mapTabs').hidden = false;
+  $('mapPanel').querySelector('h2').textContent = 'Groton to Mystic';
+  $('bigmap').setAttribute(
+    'aria-label',
+    'Map from Groton Long Point to Mystic. Select a point to set a waypoint.'
+  );
   $('tour').hidden = false;
+  $('mystic').hidden = false;
   jobs.dash.title = 'Shore run';
 }
 function store(data) {
@@ -87,22 +96,23 @@ class App {
       const url = new URL(location.href);
       url.searchParams.delete('tour');
       url.searchParams.delete('home');
+      url.searchParams.delete('mystic');
+      url.searchParams.delete('visit');
       if (classic) url.searchParams.delete('map');
       else url.searchParams.set('map', 'briar');
       location.assign(url.href);
     };
     $('start').onclick = () => this.start();
-    $('tour').onclick = () => {
-      if (!this.sim) return this.start(true);
-      // The first button resumes the paused world. The other starts a
-      // fresh drive or a new visit home, retaining this town's save.
+    const chooseStart = (mode) => {
+      if (!this.sim) return this.start(mode);
       const url = new URL(location.href);
-      url.searchParams.delete('home');
-      url.searchParams.delete('tour');
-      url.searchParams.set(this.startedOnTour ? 'home' : 'tour', '1');
+      for (const key of ['home', 'tour', 'mystic', 'visit']) url.searchParams.delete(key);
+      url.searchParams.set(mode, '1');
       this.save();
       location.assign(url.href);
     };
+    $('tour').onclick = () => chooseStart(this.startedOnTour ? 'home' : 'tour');
+    $('mystic').onclick = () => chooseStart(this.startedOnTour === 'mystic' ? 'tour' : 'mystic');
     $('resume').onclick = () => this.show('game');
     $('quit').onclick = () => this.show('title');
     for (let id of ['pause', 'task', 'mini']) $(id).onclick = () => this.show('map');
@@ -154,7 +164,38 @@ class App {
       b.onfocus = () => this.describe(id);
       $('contracts').appendChild(b);
     }
-    $('contracts').onpointerleave = () => this.describe(this.sim.job);
+    $('contracts').onpointerleave = () => {
+      if (this.mapTab === 'jobs') this.describe(this.sim.job);
+    };
+    for (const button of $('mapTabs').children) {
+      button.onclick = () => {
+        this.tab(button.dataset.tab);
+        if (this.input.mode === 'pad') this.highlight(this.buttons().indexOf(button));
+      };
+    }
+    if (!classic)
+      for (const [key, name, area] of stops) {
+        const b = document.createElement('button');
+        b.dataset.place = key;
+        const label = document.createElement('span'),
+          detail = document.createElement('small');
+        label.textContent = name;
+        detail.textContent = area;
+        b.append(label, detail);
+        b.onclick = () => {
+          if (this.mapTab === 'visit') {
+            if (!visit(this.sim, key)) {
+              $('description').textContent = this.sim.message?.text || 'Unable to visit.';
+              return;
+            }
+            this.map.coast.center = this.sim.position();
+            this.map.coast.radius = 245;
+            this.map.coast.pan();
+          } else placeRoute(this.sim, key);
+          this.show('game');
+        };
+        $('destinations').appendChild(b);
+      }
     $('bigmap').onclick = (e) => {
       const point = this.map.point(e);
       if (!point) return;
@@ -195,6 +236,21 @@ class App {
         : jobs[id].description) +
       (id === 'dash' && this.sim.best ? ' Best time ' + this.sim.best.toFixed(2) + 's.' : '');
   }
+  tab(tab) {
+    this.mapTab = tab;
+    for (const b of $('mapTabs').children)
+      b.setAttribute('aria-pressed', String(tab === b.dataset.tab));
+    $('contracts').hidden = tab !== 'jobs';
+    $('destinations').hidden = tab === 'jobs';
+    if (tab === 'jobs') return this.describe(this.sim.job);
+    const warning = tab === 'visit' && visitRule(this.sim);
+    for (const b of $('destinations').children) b.disabled = !!warning;
+    $('description').textContent =
+      warning ||
+      (tab === 'route'
+        ? 'Pick a destination to drive there yourself in Free Roam.'
+        : 'Start Free Roam on foot, with your car parked nearby.');
+  }
   updateMap() {
     $('recover').textContent = this.sim.riding ? 'Recover car' : 'Return home';
     $('recover').disabled = !!this.sim.heat;
@@ -204,7 +260,7 @@ class App {
       b.lastElementChild.textContent =
         id === 'roam' ? 'Explore' : (this.sim.completed[id] ? '✓ ' : '') + '$' + jobs[id].pay;
     }
-    this.describe(this.sim.job);
+    this.tab('jobs');
     this.map.draw(true);
     $('mapTip').textContent = this.sim.heat
       ? 'Lose the patrol to recover.'
@@ -234,6 +290,10 @@ class App {
       if (this.startedOnTour) {
         $('tour').querySelector('span').textContent = 'Start at home';
         icon('tour', 'pin');
+        if (this.startedOnTour === 'mystic') {
+          $('mystic').querySelector('span').textContent = 'Scenic Drive';
+          icon('mystic', 'road');
+        }
       }
     }
     if (screen === 'map') this.updateMap();
@@ -252,12 +312,16 @@ class App {
     $('loading').querySelector('h2').textContent = 'Game paused';
     $('loading').querySelector('.loader').hidden = true;
   }
-  async start(tour = false) {
+  async start(mode = 'home') {
     if (this.screen !== 'title') return;
     this.sound.start();
     if (this.sim && this.view) {
       this.show('game');
       return;
+    }
+    if (!classic && mode.startsWith('visit-')) {
+      const selected = stops.find(([key]) => key === mode.slice(6));
+      if (selected) $('loading').querySelector('h2').textContent = 'Visiting ' + selected[1];
     }
     this.show('loading');
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -266,8 +330,14 @@ class App {
       if (error) throw error;
       await document.fonts.ready;
       this.sim = new Game(save, true, classic ? 'briar' : 'groton');
-      this.startedOnTour = tour && this.sim.beginTour();
+      if (mode.startsWith('visit-')) {
+        visit(this.sim, mode.slice(6));
+      } else this.startedOnTour = mode !== 'home' && this.sim.beginTour(mode) && mode;
       this.map = new MapView(this.sim);
+      if (mode.startsWith('visit-')) {
+        this.map.coast.radius = 245;
+        this.map.coast.center = this.sim.position();
+      }
       for (let i = 0; i < 32; i++) this.sim.step();
       this.view = new View($('game'), this.sim);
       this.sim.sfx = (...a) => this.sound.emit(...a);
@@ -287,7 +357,7 @@ class App {
     const selectors = {
       title: '.titleBtns button,#switchTown,#system button',
       controls: '#devices button,#helpBack',
-      map: '#resume,#contracts button,#recover,#mapHelp,#quit,#mapTools:not([hidden]) button',
+      map: '#resume,#mapTabs:not([hidden]) button,#contracts:not([hidden]) button,#destinations:not([hidden]) button,#recover,#mapHelp,#quit,#mapTools:not([hidden]) button',
     };
     return this.screen in selectors
       ? Array.from(document.querySelectorAll(selectors[this.screen])).filter(
@@ -355,7 +425,7 @@ class App {
   }
 }
 const app = new App();
-if (!classic && (params.get('tour') === '1' || params.get('home') === '1')) {
-  app.start(params.get('tour') === '1');
-}
+const entry = ['mystic', 'tour', 'home'].find((key) => params.get(key) === '1');
+const stop = stops.find(([id]) => id === params.get('visit'));
+if (!classic && (entry || stop)) app.start(stop ? 'visit-' + stop[0] : entry);
 if (import.meta.env.DEV) window.streets = app;

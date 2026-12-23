@@ -22,7 +22,7 @@ const tips = {
   keys: 'Press M or Esc for the map. Approach an object and face it. Hold F to aim a throw. Release for power. Hold the brake after stopping to reverse.',
   pad: 'Press + or Start for the map. Use the D-pad to navigate menus. South, East, West and North mean the bottom, right, left and top face buttons. Hold West to aim, release to throw.',
   touch:
-    'Tap pause for the map. Drag on the right to look around. Hold Throw to aim and release to throw. To load a car, bring the item alongside it. Landscape gives you more room.',
+    'Tap pause for the map. Drag on the right to look around. Hold Throw to aim and release to throw. To load a car, bring the item alongside it. Steering softens at speed. Hold Slide to drift.',
 };
 export function guide(mode) {
   const pos = { keys: 1, pad: 2, touch: 3 }[mode];
@@ -44,5 +44,8 @@ export function guide(mode) {
   document
     .querySelectorAll('[data-scheme]')
     .forEach((el) => el.classList.toggle('selected', el.dataset.scheme === mode));
-  document.getElementById('schemeTip').textContent = tips[mode];
+  const travel = document.body.classList.contains('coastal')
+    ? ' On the map, use Directions to drive to a stop or Visit to start there on foot.'
+    : '';
+  document.getElementById('schemeTip').textContent = tips[mode] + travel;
 }

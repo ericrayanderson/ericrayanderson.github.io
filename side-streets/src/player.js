@@ -265,7 +265,7 @@ export function release(sim, throwIt = false) {
     obj.thrownAt = sim.time;
     const impulse = launchVelocity(sim).sub(obj.body.linvel()).multiplyScalar(obj.mass);
     obj.body.applyImpulse(impulse, true);
-    obj.body.setAngvel(right(sim.yaw).multiplyScalar(obj.kind === 'ball' ? 6 : 2), true);
+    obj.body.setAngvel(right(sim.yaw).multiplyScalar(obj.sportsBall ? 6 : 2), true);
     sim.player.applyImpulse(impulse.clone().negate(), true);
     sim.sfx('throw');
   } else sim.sfx('drop');
@@ -346,6 +346,8 @@ export function findFocus(sim) {
       selected = obj;
     }
   };
+  if (sim.bridge && distance(origin, sim.bridge.p) < 73)
+    for (const button of sim.bridge.controls) consider(button);
   for (const car of sim.cars) if (car.role !== 'cop' || !sim.heat) consider(car);
   for (const door of sim.doors)
     if (Math.abs(origin.x - door.home.x) < 8 && Math.abs(origin.z - door.home.z) < 8) consider(door);
@@ -396,7 +398,9 @@ export function actionLabels(sim) {
           ? o.open
             ? 'Close'
             : 'Open'
-          : 'Drop',
+          : sim.held.kind === 'icecream'
+            ? 'Eat'
+            : 'Drop',
       secondary: sim.throwStart != null ? 'Release' : 'Throw',
       name: sim.held.name,
     };
@@ -404,6 +408,12 @@ export function actionLabels(sim) {
   if (o?.kind === 'tv') return { use: o.on ? 'Off' : 'On', secondary: 'Push', name: o.name };
   if (!o) return { use: 'Use', secondary: 'Push' };
   switch (o.type) {
+    case 'bridge':
+      return {
+        use: sim.bridge.status === 'down' ? 'Raise' : sim.bridge.status === 'open' ? 'Lower' : 'Wait',
+        secondary: '',
+        name: o.name,
+      };
     case 'neighbor':
       return { use: 'Greet', secondary: '', name: o.name };
     case 'door':
@@ -425,7 +435,7 @@ export function actionLabels(sim) {
             ? 'Close lid'
             : 'Open lid'
           : action === 'Lift'
-            ? o.kind === 'ball'
+            ? o.sportsBall
               ? 'Kick'
               : 'Push'
             : '',
@@ -439,9 +449,9 @@ function push(sim, o) {
     dir = vec(o.body.translation()).sub(pos);
   dir.y = 0;
   dir.normalize();
-  const J = o.kind === 'ball' ? 8.5 : o.kind === 'glass' ? 19 : Math.min(75, (o.mass || 45) * 5);
+  const J = o.sportsBall ? o.mass * 13.71 : o.kind === 'glass' ? 19 : Math.min(75, (o.mass || 45) * 5);
   let impulse = dir.multiplyScalar(J);
-  impulse.y = o.kind === 'ball' ? 3.7 : o.type === 'car' ? 0 : Math.min(J * 0.32, 7);
+  impulse.y = o.sportsBall ? o.mass * 5.97 : o.type === 'car' ? 0 : Math.min(J * 0.32, 7);
   if (o.attached) {
     if (o.limit > J) {
       sim.notify('Anchored • needs a harder impact', 2);
@@ -465,7 +475,9 @@ export function seatPlayer(sim, car) {
   sim.player.collider(0).setEnabled(!car);
   sim.player.setBodyType(car ? R.RigidBodyType.KinematicPositionBased : R.RigidBodyType.Dynamic, true);
   sim.player.setLinvel(v(), true);
-  if (sim.riding) setLoad(sim.riding, false);
+  if (sim.riding) {
+    setLoad(sim.riding, false);
+  }
   sim.riding = car;
   if (car) setLoad(car, true);
 }
@@ -569,11 +581,22 @@ export function use(sim, input) {
       o.trunk = 1;
       setLoad(o);
       sim.notify(o.cargo.name + ' loaded • drive or unload');
+    } else if (sim.held.kind === 'icecream') {
+      const cone = release(sim);
+      cone.removed = true;
+      cone.refill = sim.time + 42;
+      parkProp(cone);
+      sim.notify(cone.flavor + ' • Mystic Drawbridge Ice Cream', 2.5, 'good');
+      sim.sfx('pickup');
     } else release(sim);
     return;
   }
   if (!o) {
     sim.notify('Move closer and face an object', 1.3);
+    return;
+  }
+  if (o.type === 'bridge') {
+    if (input.use) sim.bridge.request();
     return;
   }
   if (isSeat(o)) {
@@ -592,7 +615,7 @@ export function use(sim, input) {
           'The skiffs bob when you step in.',
           'Torres Auto has the paint you need.',
           'Take Duryea Drive through the marsh.',
-          'Try the deck for a view of the yard.',
+          'Look for the bikes by the Casino.',
           'Follow the beach out to the point.',
         ]
       : [

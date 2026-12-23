@@ -2,7 +2,7 @@ import R from '@dimforge/rapier3d-compat';
 import { v, vec, up, distance, clamp, front, snap, heading, wrap, rotate } from './math.js';
 import { places } from './neighborhood.js';
 import { site } from './elevation.js';
-import { carYaw, resetCar, setLoad } from './vehicle.js';
+import { carYaw, resetCar, setLoad, storeCar } from './vehicle.js';
 import { unparkProp } from './objects.js';
 import { release } from './player.js';
 
@@ -23,7 +23,7 @@ export const jobs = {
     title: 'The lockup',
     pay: 900,
     description:
-      'Lift the case inside Bell Storage. Shake the pursuit and bring the cash to the diner parking lot.',
+      'Lift the case inside Bell Storage. Shake the pursuit and bring the cash to the marked parking space.',
   },
   dash: {
     title: 'Block run',
@@ -75,8 +75,7 @@ export function setupJobs(s, save) {
   s.cops = [];
   for (let i = 0; i < 2; i++) {
     const car = s.car(v(140, 0.67, 145 - i * 8), 0, 0x222936, 'cop');
-    car.inactive = true;
-    car.body.setEnabled(false);
+    storeCar(car);
     car.index = i;
     s.cops.push(car);
   }
@@ -143,7 +142,7 @@ export function objective(s) {
     case 'parcel':
       return cargoGoal(s, s.parcel, 'Lucky Mart');
     case 'cash':
-      return cargoGoal(s, s.cashcase, 'Sunnyside');
+      return cargoGoal(s, s.cashcase, s.geo ? 'Beach Road lot' : 'Sunnyside');
     case 'repo': {
       const active = s.riding === s.repo;
       return {
@@ -192,7 +191,7 @@ export function objective(s) {
       };
     }
     default:
-      return s.pin ? { point: s.pin, area: true, step: 'Your waypoint' } : null;
+      return s.pin ? { point: s.pin, area: true, step: s.pin.label || 'Your waypoint' } : null;
   }
 }
 export function finish(s, pay, message) {
@@ -339,8 +338,7 @@ export function raiseHeat(s, levels) {
     if (s.cops[i].inactive) spawnPatrol(s, s.cops[i], i > 0);
 }
 function retire(c) {
-  c.inactive = true;
-  c.body.setEnabled(false);
+  if (!c.inactive) storeCar(c);
 }
 export function clearPatrol(s) {
   for (let c of s.cops) retire(c);

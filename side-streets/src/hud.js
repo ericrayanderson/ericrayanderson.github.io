@@ -71,16 +71,20 @@ export function hud(app) {
   $('light').classList.toggle('active', !!c?.lights);
   show('crosshair', s.nearCamera && !c);
   set('money', '$' + s.cash.toLocaleString('en-US'));
-  set('jobName', s.tour ? 'Scenic drive' : jobs[s.job].title);
+  set('jobName', s.tour?.destination ? 'Mystic drive' : s.tour ? 'Scenic drive' : jobs[s.job].title);
   const active = s.job === 'parcel' || s.job === 'cash';
-  let step = s.goal?.step || 'Map & jobs';
+  const arrival = s.message?.tone === 'arrival';
+  let step = s.goal?.step || (arrival ? s.message.text : 'Map & jobs');
   if (active && s.held?.mission && s.focus?.type === 'car' && !s.focus?.cargo)
     step = 'Load the trunk or go on foot';
   if (active && s.held?.mission && !s.focus && distance(p, s.own.body.translation()) < 6)
     step = 'Walk to the car to load it';
   if (active && !s.held && s.focus?.cargo?.mission) step = 'Drive to the marked bay';
   if (c && s.inShop() && !s.heat) step = 'Repair & respray • $60';
-  set('jobStep', s.tour ? 'Steer to take over' : step);
+  if (s.tour?.destination) {
+    const miles = Math.max(0, ((s.tour.finish - s.tour.i) * 1.39) / 1609.344);
+    set('jobStep', (miles < 0.05 ? 'Arriving' : miles.toFixed(1) + ' mi') + ' · Steer to drive');
+  } else set('jobStep', s.tour ? 'Steer to take over' : step);
   const pursuit = s.heat > 0;
   show('pursuit', pursuit);
   if (pursuit) {
@@ -90,11 +94,11 @@ export function hud(app) {
     bar.style.background = s.caught > 0.03 || s.visible ? '#ff5b51' : '#62dcd1';
     bar.style.transform = 'scaleX(' + (s.caught > 0.03 ? s.caught : s.visible ? 1 : s.escape) + ')';
   }
-  if (s.message) {
+  if (s.message && !arrival) {
     set('notice', s.message.text);
     $('notice').className = s.message.tone;
   }
-  show('notice', s.message);
+  show('notice', s.message && !arrival);
   if (c) {
     set('gear', c.reverse || c.speed < -0.5 ? 'R' : c.health <= 0 ? 'N' : 'D');
     const speed = Math.round(Math.abs(c.speed) * 2.23694).toString();

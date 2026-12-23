@@ -30,6 +30,20 @@ function wheelModel() {
   }
   return m.geometry();
 }
+// A tire 15 metres away needs a silhouette and a rotating hub, but
+// the individual bolts and polished torus rings are below pixel size.
+function streetWheel() {
+  const m = new Model();
+  m.tube(tire, 0, 0, 0, radius, 0.267, 16, rz);
+  m.tube(steel, 0, 0, 0, 0.214, 0.285, 14, rz);
+  m.tube(ink, 0, 0, 0, 0.189, 0.291, 14, rz);
+  m.tube(chrome, 0, 0, 0, 0.068, 0.307, 9, rz);
+  for (let j = 0; j < 5; j++) {
+    const a = j * Math.PI * 0.4;
+    m.box(steel, 0, 0.125 * Math.cos(a), 0.125 * Math.sin(a), 0.301, 0.155, 0.044, axis(a));
+  }
+  return m.geometry();
+}
 function bodyModels(cop) {
   const paint = new Model(),
     trim = new Model(),
@@ -270,8 +284,26 @@ function driverModel(color) {
   return m.geometry();
 }
 export function carModels(scene, sim, mat) {
-  const wheels = wheelModel();
+  const wheels = wheelModel(),
+    midWheels = streetWheel();
   const [lowPaint, lowTrim] = lowCoupe();
+  // Two draw calls for all the distant cars. Full models are built only
+  // when they approach the player, including independently sprung wheels.
+  const instanced = (geometry) => {
+    const batch = new T.InstancedMesh(geometry, mat, sim.cars.length);
+    batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    batch.frustumCulled = false;
+    batch.castShadow = batch.receiveShadow = true;
+    scene.add(batch);
+    return batch;
+  };
+  const bodies = instanced(lowPaint),
+    trims = instanced(lowTrim);
+  const tint = new T.Color(),
+    pose = new T.Matrix4(),
+    one = new T.Vector3(1, 1, 1);
+  const bounds = new T.Sphere(new T.Vector3(), 3.15);
+  const rotation = new T.Quaternion();
   const playerDriver = driverModel(0xc54321),
     otherDriver = driverModel(0x394457);
   const civil = bodyModels(false),
@@ -296,7 +328,6 @@ export function carModels(scene, sim, mat) {
     const [paint, trim, glass, decal] = isCop ? patrol : civil;
     const mount = group(scene);
     const shell = group(mount);
-    const distant = group(mount);
     const paintMat = new T.MeshPhongMaterial({
       color: c.color,
       vertexColors: true,
@@ -305,10 +336,9 @@ export function carModels(scene, sim, mat) {
       specular: 0x52555f,
     });
     mesh(shell, paint, paintMat);
-    mesh(distant, lowPaint, paintMat);
-    mesh(distant, lowTrim, mat);
     mesh(shell, trim, mat);
-    mesh(shell, decal, mat);
+    // The player's racing stripes are easy to spot on a crowded block.
+    if (c.role !== 'parked' && c.role !== 'traffic') mesh(shell, decal, mat);
     const windows = mesh(shell, glass, windowMat, 0, 0, 0, false);
     let dash;
     const cabin = (inside, car) => {
@@ -361,7 +391,6 @@ export function carModels(scene, sim, mat) {
     mesh(deck, new T.BoxGeometry(1.586, 0.067, 0.92), paintMat, 0, 0.004, 0.46);
     return {
       mount,
-      distant,
       shell,
       c,
       paintMat,
@@ -383,39 +412,31 @@ export function carModels(scene, sim, mat) {
   const siren = new T.PointLight(0xff3344, 26, 8, 1.5);
   scene.add(siren);
 
-  return function sync(p, cockpit, economy) {
+  return function sync(p, cockpit, economy, frustum) {
+    let farCount = 0;
     beam.visible = false;
     siren.visible = false;
     for (const c of sim.cars) {
-      const at = c.body.translation(),
-        d = distance(at, p);
-      if (c.inactive || d > 112) {
+      const at = !c.inactive && c.body.translation();
+      const d = at ? distance(at, p) : Infinity;
+      if (d >= (c.role === 'cop' ? 47 : economy ? 22 : 32)) {
         if (cars.has(c)) cars.get(c).mount.visible = false;
+        if (d > 112) continue;
+        bounds.center.copy(at);
+        if (d > 42 && frustum && !frustum.intersectsSphere(bounds)) continue;
+        pose.compose(at, rotation.copy(c.body.rotation()), one);
+        bodies.setMatrixAt(farCount, pose);
+        bodies.setColorAt(farCount, tint.set(c.color));
+        trims.setMatrixAt(farCount, pose);
+        farCount++;
         continue;
       }
       if (!cars.has(c)) cars.set(c, buildCar(c));
-      const {
-        mount,
-        distant,
-        shell,
-        paintMat,
-        brake,
-        head,
-        back,
-        police,
-        mounts,
-        door,
-        deck,
-        windows,
-        cabin,
-        driver,
-      } = cars.get(c);
+      const { mount, paintMat, brake, head, back, police, mounts, door, deck, windows, cabin, driver } =
+        cars.get(c);
       mount.visible = true;
       mount.position.copy(at);
       mount.quaternion.copy(c.body.rotation());
-      shell.visible = d < (economy ? 23 : 41) || (c.role === 'cop' && d < 47);
-      distant.visible = !shell.visible;
-      if (!shell.visible) continue;
       paintMat.color.set(c.color);
       const inside = cockpit && sim.riding === c;
       windows.visible = !inside;
@@ -441,6 +462,7 @@ export function carModels(scene, sim, mat) {
         let w = c.wheels[i];
         pivot.position.set(w.x, 0.17 - w.travel, w.z);
         pivot.rotation.y = w.steer;
+        rim.geometry = d < (economy ? 9 : 14) ? wheels : midWheels;
         rim.rotation.x = -w.spin;
       });
       door.visible = !!c.door;
@@ -450,6 +472,11 @@ export function carModels(scene, sim, mat) {
       }
       deck.visible = !!c.trunk;
       if (c.trunk) deck.rotation.x = -Math.sin(c.trunk * Math.PI) * 1.08;
+    }
+    bodies.count = trims.count = farCount;
+    if (farCount) {
+      bodies.instanceMatrix.needsUpdate = trims.instanceMatrix.needsUpdate = true;
+      bodies.instanceColor.needsUpdate = true;
     }
   };
 }

@@ -2,6 +2,10 @@ import R from '@dimforge/rapier3d-compat';
 import { v, rotate, local, shift, clamp, up } from './math.js';
 
 export const props = {
+  bollard: ['Flexible post', [0.139, 1.047, 0.139], 3.4, 0.27, 130],
+  bicycle: ['Bicycle', [0.62, 1.088, 1.76], 14.2, 0.13],
+  icecream: ['Ice cream cone', [0.157, 0.293, 0.157], 0.194, 0.06],
+  volleyball: ['Volleyball', [0.21, 0.21, 0.21], 0.27, 0.73],
   ball: ['Basketball', [0.246, 0.246, 0.246], 0.62, 0.81],
   parcel: ['Parcel', [0.53, 0.4, 0.43], 4, 0.17],
   case: ['Cash case', [0.62, 0.25, 0.44], 7, 0.15],
@@ -35,6 +39,16 @@ export const props = {
 const piece = (dim, offset = [0, 0, 0], weight = 1) => ({ dim, offset, weight });
 export function shapes(kind, d, streetName) {
   switch (kind) {
+    case 'bicycle':
+      // Two narrow wheels, frame, saddle and bars. A deployed kickstand
+      // props the frame up until hit or lifted, and can tip either way.
+      return [
+        ...[-1, 1].map((k) => piece([0.68, 0.055, 0.68], [0, -0.204, 0.54 * k], 0.207)),
+        piece([0.093, 0.41, 1.044], [0, 0.03, 0], 0.33),
+        piece([0.164, 0.1, 0.292], [0, 0.359, 0.224], 0.094),
+        piece([0.613, 0.08, 0.124], [0, 0.469, -0.437], 0.142),
+        piece([0.027, 0.334, 0.043], [-0.174, -0.377, 0.125], 0.02),
+      ];
     case 'bin':
       return [
         piece([0.59, 0.082, 0.67], [0, -0.478, 0], 0.32),
@@ -108,7 +122,20 @@ export function newProp(sim, kind, base, yaw = 0, extra = {}) {
   const body = sim.world.createRigidBody(
     sim.dynamic(p, yaw).setAngularDamping(0.28).setLinearDamping(0.06).setCcdEnabled(true)
   );
-  const obj = { type: 'prop', name, kind, body, dim, mass, limit, home: p.clone(), yaw, ...extra };
+  const sportsBall = kind === 'ball' || kind === 'volleyball';
+  const obj = {
+    type: 'prop',
+    sportsBall,
+    name,
+    kind,
+    body,
+    dim,
+    mass,
+    limit,
+    home: p.clone(),
+    yaw,
+    ...extra,
+  };
   body.userData = obj;
   const parts = shapes(kind, dim, extra.streetName);
   for (let {
@@ -117,9 +144,18 @@ export function newProp(sim, kind, base, yaw = 0, extra = {}) {
     weight,
   } of parts) {
     let col;
-    if (kind === 'patio' && w > 1) col = R.ColliderDesc.cylinder(h / 2, w / 2);
-    else if (kind === 'ball') col = R.ColliderDesc.ball(w / 2);
-    else if (['barrel', 'can', 'soda', 'pot', 'tire', 'stool', 'hydrant', 'flag'].includes(kind))
+    if (kind === 'bicycle' && w === 0.68)
+      col = R.ColliderDesc.cylinder(h / 2, w / 2).setRotation({
+        x: 0,
+        y: 0,
+        z: Math.SQRT1_2,
+        w: Math.SQRT1_2,
+      });
+    else if (kind === 'patio' && w > 1) col = R.ColliderDesc.cylinder(h / 2, w / 2);
+    else if (sportsBall) col = R.ColliderDesc.ball(w / 2);
+    else if (
+      ['barrel', 'can', 'soda', 'icecream', 'pot', 'tire', 'stool', 'hydrant', 'flag'].includes(kind)
+    )
       col = R.ColliderDesc.cylinder(h / 2, w / 2);
     else {
       const bevel = Math.min(w, h, d, 0.32) * 0.095;
@@ -129,8 +165,8 @@ export function newProp(sim, kind, base, yaw = 0, extra = {}) {
       .setMass((kind === 'bin' ? 11 : mass) * weight)
       .setTranslation(...offset)
       .setRestitution(bounce)
-      .setFriction(kind === 'ball' ? 0.6 : 0.74);
-    if (kind === 'ball' || kind === 'tire') col.setRestitutionCombineRule(R.CoefficientCombineRule.Max);
+      .setFriction(sportsBall ? 0.6 : 0.74);
+    if (sportsBall || kind === 'tire') col.setRestitutionCombineRule(R.CoefficientCombineRule.Max);
     sim.crashSensor(col);
     if (!limit) col.setContactForceEventThreshold(mass * 24);
     sim.world.createCollider(col, body);

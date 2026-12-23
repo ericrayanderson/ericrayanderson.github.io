@@ -1,6 +1,13 @@
 import R from '@dimforge/rapier3d-compat';
 import { v, vec, shift, spawn, rotate, stepTime as dt, clamp, distance, snap } from './math.js';
-import { populate, steerTraffic, pedestrians, scenicRoute } from './traffic.js';
+import {
+  populate,
+  steerTraffic,
+  streamTraffic,
+  pedestrians,
+  scenicRoute,
+  mysticRoute,
+} from './traffic.js';
 import { stand } from './seats.js';
 import { SceneData } from './scene.js';
 import { buildGroton } from './groton.js';
@@ -74,9 +81,9 @@ export class Game extends SceneData {
     this.tour = null;
     selectJob(this, id);
   }
-  beginTour() {
+  beginTour(destination) {
     if (!this.geo || this.riding || this.held || this.sitting) return false;
-    const trip = scenicRoute(this);
+    const trip = destination === 'mystic' ? mysticRoute(this) : scenicRoute(this);
     if (!trip) {
       this.notify('Road blocked. Starting at home.');
       return false;
@@ -314,7 +321,7 @@ export class Game extends SceneData {
       obj.type === 'prop' &&
       !obj.attached &&
       !obj.removed &&
-      obj.kind !== 'ball' &&
+      !obj.sportsBall &&
       J / obj.mass > 0.96 &&
       this.time - this.lastPropSound > 0.045 &&
       this.time - (obj.hitAt || 0) > 0.15
@@ -329,7 +336,7 @@ export class Game extends SceneData {
         const level = clamp(Math.sqrt(J) * 0.081, 0.15, 0.88) * (1 - d / 24);
         this.sfx(sound, level);
       }
-    } else if (obj.kind === 'ball' && J > 1.3 && this.time - (obj.hitAt || 0) > 0.09) {
+    } else if (obj.sportsBall && J > obj.mass * 2.1 && this.time - (obj.hitAt || 0) > 0.09) {
       obj.hitAt = this.time;
       const d = distance(this.position(), obj.body.translation());
       if (d < 20) this.sfx('bounce', clamp(J / 5, 0.15, 1) * (1 - d / 20));
@@ -379,6 +386,7 @@ export class Game extends SceneData {
         input.brake > 0.04 ||
         input.hand)
     ) {
+      if (this.tour.destination) this.pin = this.tour.destination;
       this.tour = null;
       if (input.use) input = { ...input, use: false };
       this.notify('You have the wheel');
@@ -399,7 +407,9 @@ export class Game extends SceneData {
       this.caught = clamp(this.caught + dt * (this.closePursuit ? 0.41 : -0.65), 0, 1);
       if (this.caught >= 1) this.recover(true);
     }
+    if (this.bridge && this.bridge.status !== 'down') this.bridge.update();
     updateDoors(this, dt);
+    if (this.drivers && this.ticks % 9 === 1) streamTraffic(this, 9 * dt);
     pedestrians(this, dt);
     if (this.geo) floatSkiffs(this, dt);
     for (const car of this.cars) {
@@ -414,7 +424,12 @@ export class Game extends SceneData {
         continue;
       if (car === this.riding && this.tour && this.ticks % 7 === 1) {
         steerTraffic(this, car, dt * 7, this.tour);
-        if (this.tour.blocked > 8) {
+        if (this.tour.arrived) {
+          this.tour = null;
+          this.notify('Mystic Drawbridge Ice Cream', 4.5, 'good');
+          this.sfx('latch');
+        } else if (this.tour.blocked > 8) {
+          if (this.tour.destination) this.pin = this.tour.destination;
           this.tour = null;
           this.notify('Road blocked · Take the wheel', 4);
         }
@@ -445,6 +460,13 @@ export class Game extends SceneData {
     if (!this.riding && !this.sitting && this.ticks % 6 === 0) findFocus(this);
     if (this.geo && this.ticks % 12 === 0) this.checkWater();
     if (this.ticks % 45 === 0) {
+      for (const cone of this.cones || []) {
+        if (cone.refill && this.time >= cone.refill) {
+          cone.removed = false;
+          cone.refill = 0;
+          restoreObject(cone);
+        }
+      }
       for (const o of this.objects) {
         if (o.attached || o.removed || o.stowed || o.body.isSleeping()) continue;
         const p = o.body.translation();

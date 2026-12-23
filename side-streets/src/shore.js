@@ -3,6 +3,7 @@ import { v, local, heading, random, distance, vec, rotate, quat, clamp } from '.
 import { Model, axis } from './model.js';
 import { site, lift } from './elevation.js';
 import { shortStreet } from './streets.js';
+import { launchModel } from './launch.js';
 import { seaLevel } from './ground.js';
 
 const white = 0xf5f0df,
@@ -35,7 +36,7 @@ function alongGrade(pt, yaw, x, y, start, end, size, visit) {
   }
 }
 function post(s, p, yaw) {
-  s.shape(p.clone().setY(p.y + 4.65), R.ColliderDesc.cylinder(4.65, 0.151), yaw);
+  s.region.shape(p.clone().setY(p.y + 4.65), R.ColliderDesc.cylinder(4.65, 0.151), yaw);
   s.art('utility', p, yaw);
 }
 export function roadFurniture(s) {
@@ -61,7 +62,6 @@ export function roadFurniture(s) {
     [-98, 541],
     [-119, 507, 1],
     [-308, 295],
-    [-62, 459],
     [-24, 411],
     [-56, 373],
     [70, 186],
@@ -108,7 +108,7 @@ export function roadFurniture(s) {
             if (hi - lo < 0.18) continue;
             const height = causeway ? 0.87 : 0.745;
             alongGrade(pt, yaw, wall * k, height * 0.5, lo, hi, 7.8, (center, span, angle) => {
-              s.fix(center, [0.423, height, span + 0.091], yaw, 'stone', angle);
+              s.region.fix(center, [0.423, height, span + 0.091], yaw, 'stone', angle);
               s.art('breakwater', center, angle, { len: span + 0.09, h: height, stone: seaEast });
             });
           }
@@ -118,7 +118,7 @@ export function roadFurniture(s) {
               if (crossing.edge.name !== name && crossing.dist < crossing.edge.width * 0.5 + 1.37)
                 return;
               s.art('box', center, angle, { d: [1.74, 0.085, span + 0.045], color: 0xbdb3a3 });
-              s.fix(center, [1.73, 0.082, span + 0.046], yaw, 'stone', angle);
+              s.region.fix(center, [1.73, 0.082, span + 0.046], yaw, 'stone', angle);
             });
           }
         }
@@ -208,7 +208,7 @@ export function roadFurniture(s) {
           if (s.net.onRoad(center) || !s.isLand(center)) continue;
           alongGrade(pt, yaw, x, 0.394, a, b, 8.37, (p, len, angle) => {
             s.art('rail', p, angle, { len });
-            s.fix(p, [0.137, 0.79, len], yaw, 'stone', angle);
+            s.region.fix(p, [0.137, 0.79, len], yaw, 'stone', angle);
           });
         }
       });
@@ -281,15 +281,15 @@ function cottageGardens(s, posts) {
           const b = wall && s.groundAt(rear) === 'grass' ? rear : here;
           if (b !== here) {
             const middle = here.clone().setY(here.y + 0.367);
-            s.fix(middle, [3.27, 0.743, 0.566], angle);
+            s.region.fix(middle, [3.27, 0.743, 0.566], angle);
             s.art('fieldstone', middle, angle, { len: 3.27 });
           }
           const h = rand.range(0.875, 1.411);
           const pos = local(b, angle);
-          if (style === 'hedge') s.fix(pos(0, h * 0.485, 0), [3.155, h * 0.931, 0.884], angle);
+          if (style === 'hedge') s.region.fix(pos(0, h * 0.485, 0), [3.155, h * 0.931, 0.884], angle);
           else
             for (const j of [-1, 0, 1])
-              s.shape(pos(j * 1.074, h * 0.4, 0), R.ColliderDesc.ball(h * 0.52));
+              s.region.shape(pos(j * 1.074, h * 0.4, 0), R.ColliderDesc.ball(h * 0.52));
           s.district.push({
             style: style === 'hedge' ? 'hedge' : 'bloom',
             p: b,
@@ -303,7 +303,7 @@ function cottageGardens(s, posts) {
     });
   }
 }
-function pier(s, p, yaw, len, width, main = false) {
+export function pier(s, p, yaw, len, width, main = false) {
   const pt = local(p, yaw);
   const h = main ? 0.141 : 0.106;
   const center = pt(0, h - 0.11, -len * 0.5);
@@ -324,7 +324,7 @@ function pier(s, p, yaw, len, width, main = false) {
   }
 }
 
-function mooredSailboat(s, p, yaw, rnd) {
+export function mooredSailboat(s, p, yaw, rnd) {
   // Hull, cabin and mast have separate solid volumes.
   const pt = local(p, yaw);
   s.fix(pt(0, -0.33, 0), [2.71, 1.17, 7.92], yaw);
@@ -433,7 +433,7 @@ export function waterfront(s) {
     if (x >= point.x + 46) continue;
     const r = rnd.range(0.69, 1.73);
     s.art('granite', v(x, 0, z), rnd() * 6.28, { r });
-    s.shape(v(x, -r * 0.459, z), R.ColliderDesc.ball(0.851 * r));
+    s.region.shape(v(x, -r * 0.459, z), R.ColliderDesc.ball(0.851 * r));
   }
   for (let [x, z] of [
     [511, 58],
@@ -452,7 +452,7 @@ export function waterfront(s) {
   }
 }
 
-function sunshade(s, p, yaw, rnd) {
+export function sunshade(s, p, yaw, rnd) {
   s.art('umbrella', p, yaw, { color: rnd.pick([0xe65a42, 0x38aca6, 0x4e78ad, 0xf2ba3d]) });
   s.shape(p.clone().setY(p.y + 1.104), R.ColliderDesc.cylinder(1.105, 0.036));
   s.shape(p.clone().setY(p.y + 2.227), R.ColliderDesc.cone(0.247, 1.478));
@@ -462,7 +462,7 @@ function sunshade(s, p, yaw, rnd) {
   if (rnd() < 0.4) s.prop('soda', pt(-0.637, 0.44, 0.103), yaw);
 }
 
-function skiff(s, p, yaw) {
+export function skiff(s, p, yaw) {
   const home = p.clone().setY(seaLevel + 0.154);
   const body = s.world.createRigidBody(
     s.dynamic(home, yaw).setCcdEnabled(true).setAngularDamping(1.89).setLinearDamping(0.47)
@@ -493,7 +493,7 @@ function skiff(s, p, yaw) {
 export function floatSkiffs(s, dt) {
   const user = s.position();
   for (const boat of s.skiffs) {
-    const { body: b, home, yaw } = boat;
+    const { body: b, home, yaw, floatX = 0.725, floatZ = 1.61 } = boat;
     if (distance(user, home) > 79 && b.isSleeping()) continue;
     const p = vec(b.translation()),
       q = quat(b.rotation());
@@ -509,7 +509,7 @@ export function floatSkiffs(s, dt) {
     const mass = b.mass();
     for (const k of [-1, 1])
       for (const j of [-1, 1]) {
-        const point = v(0.725 * k, -0.262, 1.61 * j)
+        const point = v(floatX * k, -0.262, floatZ * j)
           .applyQuaternion(q)
           .add(p);
         const speed = b.velocityAtPoint(point);
@@ -517,7 +517,7 @@ export function floatSkiffs(s, dt) {
           seaLevel + (near ? 0.017 * Math.sin(s.time * 1.65 + point.x * 0.64 + point.z * 0.83) : 0);
         const lift = clamp((height - point.y) * 91.4 - 5.06 * speed.y, 0, 46);
         const force = v(-1.32 * speed.x, lift, -1.32 * speed.z);
-        const anchor = local(home, yaw)(0.725 * k, 0, 1.61 * j);
+        const anchor = local(home, yaw)(floatX * k, 0, floatZ * j);
         const line = anchor.sub(point).setY(0);
         if (line.length() > 0.264) force.addScaledVector(line, 6.6 * (1 - 0.264 / line.length()));
         b.applyImpulseAtPoint(force.multiplyScalar(mass * 0.25 * dt), point, false);
@@ -545,6 +545,7 @@ export function skiffModels(s, scene, material) {
   }
   const boat = m.build(scene, material);
   const meshes = s.skiffs.map((o, i) => {
+    if (o.launch) return launchModel(scene, material, o.cabin);
     const mesh = i ? boat.clone() : boat;
     if (i) scene.add(mesh);
     return mesh;
@@ -623,27 +624,6 @@ export function shoreDetail(m, e, rnd, far) {
   const { kind, len, width, h, main } = e;
   m.at(e.p, e.yaw);
   switch (kind) {
-    case 'club':
-      for (const k of [-1, 1]) {
-        const x = k * 7.43;
-        m.box(0xafb0ab, x, 1.097, 0, 14.883, 2.192, 16.19);
-        m.face(0xb6b6b0, [x - 7.494, 2.12, 8.124], [x + 7.494, 2.12, 8.124], [x, 6.463, 8.124]);
-        for (const sign of [-1, 1]) {
-          const angle = axis(0, 0, -sign * 0.525);
-          m.box(0x444653, x + 3.707 * sign, 4.318, 0, 8.933, 0.221, 17.007, angle);
-          m.box(white, x + 3.707 * sign, 4.259, 8.527, 8.967, 0.322, 0.146, angle);
-          m.box(white, x + sign * 3.26, 1.283, 8.153, 3.755, 1.852, 0.156);
-          m.box(0x3d5767, x + sign * 3.26, 1.283, 8.241, 3.524, 1.624, 0.055);
-          for (let i = -1; i <= 1; i++)
-            m.box(white, x + sign * 3.26 + i * 0.926, 1.286, 8.289, 0.112, 1.7, 0.091);
-        }
-        m.box(white, x, 2.223, 8.207, 14.9, 0.126, 0.132);
-        m.tube(white, x, 4.245, 8.167, 0.833, 0.16, 12, axis(Math.PI / 2));
-        m.tube(navy, x, 4.245, 8.275, 0.65, 0.088, 12, axis(Math.PI / 2));
-        m.box(white, x, 4.247, 8.359, 0.12, 1.32, 0.104);
-        m.box(white, x, 4.247, 8.359, 1.29, 0.124, 0.104);
-      }
-      break;
     case 'utility':
       m.tube(bark, 0, 4.667, 0, 0.172, 9.334, far ? 4 : 7, undefined, 0.699);
       m.box(bark, 0, 8.725, 0, 2.429, 0.135, 0.153);

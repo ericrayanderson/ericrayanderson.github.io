@@ -199,8 +199,24 @@ export function circuitThrough(net, via, lane = 1.56) {
       if (raw.length === 0 || distance(raw.at(-1), p) > 0.35) raw.push(p);
   }
   if (distance(raw[0], raw.at(-1)) < 0.4) raw.pop();
+  return samplePath(raw, () => lane, true);
+}
+
+// Open trips need no artificial connecting edge between the destination and
+// the driveway. Sample a common distance interval for both speed and braking.
+export function samplePath(raw, offset, closed = false) {
   const smooth = [];
   for (let i = 0; i < raw.length; i++) {
+    const lane = offset(i);
+    if (!closed && (i === 0 || i === raw.length - 1)) {
+      const p = raw[i].clone(),
+        d = i === 0 ? raw[1].clone().sub(p) : p.clone().sub(raw[i - 1]);
+      d.normalize();
+      p.x -= d.z * lane;
+      p.z += d.x * lane;
+      smooth.push(p);
+      continue;
+    }
     const p = raw[i],
       prev = raw.at(i - 1),
       next = raw[(i + 1) % raw.length];
@@ -217,7 +233,7 @@ export function circuitThrough(net, via, lane = 1.56) {
   }
   const route = [];
   let remainder = 0;
-  for (let i = 0; i < smooth.length; i++) {
+  for (let i = 0; i < smooth.length - (closed ? 0 : 1); i++) {
     const p = smooth[i],
       q = smooth[(i + 1) % smooth.length],
       len = distance(p, q);
@@ -226,6 +242,10 @@ export function circuitThrough(net, via, lane = 1.56) {
       remainder += 1.39;
     }
     remainder -= len;
+  }
+  if (!closed) {
+    if (distance(route.at(-1), smooth.at(-1)) < 0.53) route.pop();
+    route.push(smooth.at(-1));
   }
   return route;
 }

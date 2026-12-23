@@ -2,8 +2,8 @@ import R from '@dimforge/rapier3d-compat';
 import { v, vec, front, rotate, clamp, heading, wrap, distance, damp } from './math.js';
 import { site, elevation, lift, roadRotation } from './elevation.js';
 import { shoreLoop, harborLoop, beachLoop, scenicLoop } from './groton.js';
-import { circuitThrough } from './streets.js';
-import { carYaw, wheelbase } from './vehicle.js';
+import { circuitThrough, samplePath } from './streets.js';
+import { carYaw, wheelbase, resetCar, radius, storeCar } from './vehicle.js';
 
 function circuit(x, z, rx, rz, radius) {
   const points = [];
@@ -63,12 +63,92 @@ function addTraffic(s, route, i, speed, color) {
   car.body.setLinvel(front(yaw).multiplyScalar(speed * 0.48), true);
   car.name = 'Street coupe';
 }
+
+// Outside the camera and physics neighborhood only advance a distance
+// along the lane. Put the car back on its suspension before it can be
+// seen. Once the player takes a car it leaves this system entirely.
+const entrySpace = new R.Cuboid(1.049, 0.521, 4.63);
+export function streamTraffic(s, dt) {
+  const observer = s.position();
+  for (const c of s.drivers) {
+    const t = c.traffic;
+    if (!t || c === s.riding) continue;
+    const b = c.body;
+    if (!c.inactive) {
+      if (distance(b.translation(), observer) < 141) continue;
+      storeCar(c);
+      t.travel = 0;
+    }
+    const { route } = t;
+    t.travel += t.speed * 0.856 * dt;
+    const n = Math.floor(t.travel / 1.39);
+    t.travel -= n * 1.39;
+    t.i = next(route, t.i, n);
+    const a = route[t.i];
+    if (distance(a, observer) > 129) continue;
+    const p = site(a.x, 0.638, a.z);
+    const yaw = heading(route[next(route, t.i)].clone().sub(a));
+    const q = roadRotation(p, yaw);
+    if (s.bridge?.status !== 'down' && distance(p, s.bridge.p) < 70) continue;
+    if (s.world.intersectionWithShape(p, q, entrySpace, undefined, undefined, undefined, b)) continue;
+    b.setEnabled(true);
+    resetCar(c, p, yaw);
+    b.setRotation(q, false);
+    c.inactive = false;
+    t.blocked = 0;
+    const velocity = v(0, 0, -t.speed * 0.71).applyQuaternion(q);
+    b.setLinvel(velocity, true);
+    for (const wheel of c.wheels) wheel.omega = velocity.length() / radius;
+  }
+}
+
+function highwayTraffic(s, colors) {
+  // Both directions via CT 215 and US 1. Downtown cars loop back
+  // around Willow and Cottrell and cross the drawbridge both ways.
+  const coast = [
+    [845, -865],
+    [1484, -1122],
+    [1440, -2353],
+    [2678, -3372],
+    [3043, -3929],
+    [3078, -4077],
+    [3018, -4103],
+    [2850, -4095],
+    [899, -3987],
+    [-251, -3232],
+    [215, -2455],
+  ];
+  const town = [
+    [3078, -4077],
+    [2850, -4095],
+    [3159, -4285],
+    [3372, -4301],
+    [3567, -4233],
+    [3432, -4084],
+    [3372, -4119],
+    [3441, -4292],
+    [3372, -4301],
+    [3159, -4285],
+  ];
+  const routes = [
+    [coast, 9, 13.1],
+    [coast.slice().reverse(), 12, 13.4],
+    [town, 5, 8.17],
+  ];
+  for (const [via, count, speed] of routes) {
+    const path = circuitThrough(s.net, via, 1.63);
+    for (let i = 0; i < count; i++) {
+      const index = Math.floor(((i + 0.364) * path.length) / count);
+      addTraffic(s, path, index, speed, colors[(i + count) % colors.length]);
+    }
+  }
+}
 const names = ['Lou', 'Val', 'Rory', 'Sam', 'Kit', 'Toni', 'Terry', 'Sol'];
-function walker(s, x, z, offset, reverse, color, path) {
+function walker(s, x, z, offset, reverse, color, path, sidewalk = false) {
   const route = path ?? circuit(x, z, 26.14, 26.14, 2.98);
   if (reverse) route.reverse();
   const i = Math.floor(route.length * offset);
-  const start = route[i].clone().setY(0.987);
+  const start = route[i].clone().setY(sidewalk ? 1.096 : 0.987);
   if (s.geo) lift(start);
   const b = s.world.createRigidBody(
     s.dynamic(start).lockRotations().setCcdEnabled(true).setAngularDamping(1.75)
@@ -78,6 +158,7 @@ function walker(s, x, z, offset, reverse, color, path) {
     body: b,
     route,
     i,
+    sidewalk,
     start,
     color,
     type: 'neighbor',
@@ -92,6 +173,7 @@ function walker(s, x, z, offset, reverse, color, path) {
     fallen: 0,
   };
   b.userData = obj;
+  if (sidewalk) b.sleep();
   s.people.push(obj);
 }
 export function populate(s) {
@@ -133,6 +215,8 @@ export function populate(s) {
         walker(s, 0, 0, offset, j % 2 === 0, s.rand.pick(colors), walk.slice());
       }
     }
+    highwayTraffic(s, colors);
+    s.drivers = s.cars.filter((c) => c.traffic);
     // Paved parking spaces have clearance for both the car and walking
     // up to a door. Sleeping cars still receive collision impulses.
     for (const [x, z, yaw] of s.geo.parking) {
@@ -151,11 +235,14 @@ export function populate(s) {
       }
       car.body.sleep();
     }
+    for (const [i, route] of (s.promenades || []).entries()) {
+      // One person per clear walking lane. Stagger the turnarounds.
+      walker(s, 0, 0, (0.17 + i * 0.259) % 1, false, colors[i % colors.length], route, true);
+    }
     // A few open spaces at the commercial lots.
     for (const [x, z, yaw] of [
       [767, -680, 0],
       [-72, -556, 3.42],
-      [-88, 468, 0.98],
     ]) {
       s.car(site(x, 0.71, z), yaw, s.rand.pick(colors), 'parked');
     }
@@ -176,6 +263,30 @@ export function populate(s) {
   walker(s, 102, -34, 0.51, false, 0x856692);
   walker(s, -102, 102, 0.86, false, 0xd87542);
   walker(s, 102, 102, 0.77, true, 0x46687c);
+}
+
+// One continuous, eastbound run via Noank and Water Street. Start in
+// the actual driveway and ease into the curb lane before the drawbridge.
+export function mysticRoute(s) {
+  const shop = s.places.icecream;
+  const destination = site(shop.x, 0, shop.z);
+  destination.label = shop.label;
+  const raw = s.net.route(s.own.spawnPosition, destination);
+  if (raw.length < 10) return null;
+  const route = samplePath(raw, (i) =>
+    i < 2 ? 0.05 : i === 2 ? 0.68 : i === raw.length - 1 ? 3.3 : 1.72
+  );
+  const p = lift(route[0].clone().setY(0.702));
+  const yaw = heading(route[2].clone().sub(route[0]));
+  const finish = route.length - 1;
+  // Continue the steering sight line beyond the parking point. The driver
+  // must never aim back at the first point when stopping in Mystic.
+  const tangent = route[finish]
+    .clone()
+    .sub(route[finish - 3])
+    .normalize();
+  for (let i = 1; i <= 14; i++) route.push(route[finish].clone().addScaledVector(tangent, i * 1.39));
+  return { p, yaw, route, i: 0, speed: 14.3, blocked: 0, destination, finish };
 }
 
 const corridor = new R.Cuboid(0.984, 0.5, 0.28);
@@ -251,11 +362,25 @@ export function steerTraffic(s, car, dt, traffic = car.traffic) {
   traffic.i = index;
   const angle = wrap(yaw - heading(target.clone().sub(p)));
   const turn = wrap(heading(route[next(route, index, 11)].clone().sub(target)) - yaw);
-  const clearance = clearAhead(s, car, p, yaw);
+  let clearance = clearAhead(s, car, p, yaw);
+  if (s.bridge && s.bridge.status !== 'down')
+    clearance = Math.min(clearance, s.bridge.signalDistance(p, front(yaw)) - 2.64);
+  let speed = traffic.speed;
+  if (traffic.destination) {
+    const remaining = (traffic.finish - index) * 1.39;
+    if (index < 26) speed = 5.1;
+    else if (index < 160 || remaining < 280) speed = 8.1;
+    else if (remaining < 503) speed = 10.8;
+    if (remaining < 24) {
+      const gap = index < traffic.finish ? distance(p, route[traffic.finish]) : 0;
+      speed = Math.min(speed, Math.sqrt(4.4 * Math.max(0, gap - 1.35)));
+      if (gap < 1.42 && Math.abs(car.speed) < 0.25) traffic.arrived = true;
+    }
+  }
   const turnSpeed = clamp(
-    traffic.speed / (1 + Math.abs(turn) * 1.55),
-    s.geo ? 4.1 : 5.8,
-    traffic.speed
+    speed / (1 + Math.abs(turn) * 1.55),
+    Math.min(speed, s.geo ? 4.1 : 5.8),
+    speed
   );
   const desired = clamp((clearance - 2) * 1.21, 0, turnSpeed);
   const error = desired - car.speed;
@@ -276,15 +401,22 @@ export function pedestrians(s, dt) {
   const user = s.position();
   for (let o of s.people) {
     const b = o.body,
-      p = vec(b.translation()),
+      pos = b.translation(),
+      range = distance(user, pos);
+    if (range > 110 && b.isSleeping()) continue;
+    const p = vec(pos),
       vel = vec(b.linvel());
-    if (distance(user, p) > 110 && b.isSleeping()) continue;
-    if (s.ticks % 12 === 0 && distance(user, p) > 115 && Math.abs(vel.y) < 0.08) {
+    if (s.ticks % 12 === 0 && range > 115 && Math.abs(vel.y) < 0.08) {
       b.sleep();
       continue;
     }
-    const [index, goal] = along(o.route, p, o.i, 1);
-    o.i = index;
+    let goal;
+    if (o.sidewalk) {
+      // Out and back share the same pavement. A nearest-point search
+      // would jump to the opposite leg as soon as someone turns around.
+      if (distance(o.route[o.i], p) < 0.45) o.i = next(o.route, o.i);
+      goal = o.route[o.i];
+    } else [o.i, goal] = along(o.route, p, o.i, 1);
     const desired = goal.clone().sub(p).setY(0).normalize();
     let pace = o.pace;
     if (s.time < o.wave) {
@@ -293,7 +425,7 @@ export function pedestrians(s, dt) {
     }
     if (s.time < o.flee) pace = 4.15;
     if (s.time < o.waitUntil) pace = 0;
-    if (distance(p, user) < 1.28 && !s.riding) pace = 0;
+    if (range < 1.28 && !s.riding) pace = 0;
     if (s.ticks % 9 === 0) {
       for (const c of s.cars) {
         if (c.inactive || Math.abs(c.speed) < 3 || distance(c.body.translation(), p) > 7) continue;

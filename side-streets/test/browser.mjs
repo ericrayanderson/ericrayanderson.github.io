@@ -86,6 +86,13 @@ try {
       { timeout: 15000 }
     );
   }
+  if (scenario === 'mysticlink' || scenario === 'visit') {
+    const direct = new URL(url);
+    for (const key of ['tour', 'home', 'mystic', 'visit']) direct.searchParams.delete(key);
+    if (scenario === 'visit') direct.searchParams.set('visit', 'casino');
+    else direct.searchParams.set('mystic', '1');
+    url = direct.href;
+  }
   if (scenario === 'link' || scenario === 'routes') {
     const direct = new URL(url);
     direct.searchParams.delete('tour');
@@ -137,6 +144,66 @@ try {
     await switchStart('Start at home', 'home');
     assert.equal(await page.textContent('#jobStep'), 'Pick up the parcel');
     await waitLabel('Lift');
+  } else if (['mystic', 'mysticlink', 'visit'].includes(scenario)) {
+    const ready = async () => page.locator('#hud').waitFor({ state: 'visible', timeout: 65000 });
+    const tap = async (selector) => {
+      const item = page.locator(selector);
+      if (fixture === 'pad') {
+        for (let i = 0; i < 15; i++) {
+          if (await item.evaluate((button) => button.classList.contains('navfocus'))) {
+            await press(0, 'Enter');
+            return;
+          }
+          await press(13, 'ArrowDown');
+        }
+        assert.fail('Could not reach ' + selector + ' with the controller');
+      } else if (fixture === 'touch') await item.tap();
+      else await item.click();
+    };
+    const mapTab = async (tab) => {
+      await press(9, 'Escape', '#pause');
+      await page.locator('#map').waitFor();
+      const selector = '[data-tab="' + tab + '"]';
+      await tap(selector);
+      assert.equal(await page.getAttribute(selector, 'aria-pressed'), 'true');
+      assert.equal(await page.locator('#destinations button:visible').count(), 6);
+    };
+    if (scenario === 'visit') {
+      await ready();
+      assert.equal(await page.textContent('#street'), 'Beach Rd');
+      assert.equal(await page.textContent('#jobName'), 'Free roam');
+      await mapTab('visit');
+      await tap('[data-place="mystic"]');
+      await ready();
+      assert.equal(await page.textContent('#street'), 'West Main St');
+      await waitLabel('Drive');
+      await press(3, 'e', '#use');
+      await page.locator('#speed').waitFor();
+      await mapTab('route');
+      await tap('[data-place="casino"]');
+      await ready();
+      assert.equal(await page.textContent('#jobStep'), 'Groton Long Point Casino');
+      assert.ok(await page.locator('#speed').isVisible());
+    } else {
+      if (scenario === 'mystic') await tap('#mystic');
+      await ready();
+      assert.equal(await page.textContent('#jobName'), 'Mystic drive');
+      assert.match(await page.textContent('#jobStep'), /3\.7 mi/);
+      await page.waitForFunction(
+        () => Number(document.querySelector('#speed strong').textContent) > 5,
+        null,
+        { timeout: 50000 }
+      );
+      await press(5, 'c', '#cam');
+      await press(3, 'e', '#use');
+      await waitLabel('Exit');
+      assert.equal(await page.textContent('#jobName'), 'Free roam');
+      await page.waitForFunction(
+        () => document.querySelector('#jobStep').textContent === 'Mystic Drawbridge Ice Cream',
+        null,
+        { timeout: 18000 }
+      );
+    }
   } else if (scenario === 'tour' || scenario === 'link') {
     if (scenario === 'tour') {
       if (fixture === 'pad') {

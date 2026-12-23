@@ -80,6 +80,18 @@ export function carBasis(car) {
 export function carYaw(car) {
   return heading(v(0, 0, -1).applyQuaternion(car.body.rotation()));
 }
+// A disabled Rapier body can still be returned by CCD sweeps at its
+// previous position. Also move it clear of the road before deactivating.
+export function storeCar(car) {
+  const b = car.body;
+  b.setTranslation(car.spawnPosition.clone().setY(-75), true);
+  b.setLinvel(v(), false);
+  b.setAngvel(v(), false);
+  b.setEnabled(false);
+  car.inactive = true;
+  car.speed = car.skid = 0;
+  car.command = null;
+}
 export function resetCar(car, pos, yaw) {
   let b = car.body;
   b.setTranslation(pos, true);
@@ -96,7 +108,7 @@ export function resetCar(car, pos, yaw) {
 export function drive(sim, car, input, dt) {
   const b = car.body;
   if (!input && b.isSleeping()) return;
-  const { q, pos, f, u } = carBasis(car);
+  const { q, pos, f, u, r } = carBasis(car);
   const linear = vec(b.linvel()),
     speed = linear.dot(f);
   car.speed = speed;
@@ -117,11 +129,30 @@ export function drive(sim, car, input, dt) {
   }
   car.braking = brake > 0 || hand;
   car.reverse = throttle < 0;
-  const maxAngle = 0.56 / (1 + abs * abs * 0.0032);
-  car.steer = damp(car.steer, -(input?.steer || 0) * maxAngle, input?.steer ? 7 : 10, dt);
+  // Touch has a short throw and a binary gas pedal. Keep parking lock, but
+  // limit the requested turn at speed using a = v² tan(delta) / wheelbase.
+  // Releasing the pad unwinds the wheel quickly after a thumb correction.
+  const assisted = input?.touchDrive && !hand;
+  const lateralLimit = 7.45 - 2.15 * clamp((abs - 12) / 24, 0, 1);
+  let axis = input?.steer || 0;
+  let maxAngle = 0.56 / (1 + abs * abs * 0.0032);
+  if (assisted) {
+    axis *= 0.62 + 0.38 * axis * axis;
+    const limit = Math.atan2(wheelbase * lateralLimit, abs * abs);
+    maxAngle = Math.min(maxAngle, limit);
+  }
+  const target = -axis * maxAngle;
+  const rate = assisted ? (Math.abs(target) < Math.abs(car.steer) ? 14 : 7) : axis ? 7 : 10;
+  car.steer = damp(car.steer, target, rate, dt);
+  const cornering = assisted
+    ? clamp((Math.abs(Math.tan(car.steer)) * speed * speed) / (wheelbase * lateralLimit), 0, 1)
+    : 0;
   car.engine = damp(car.engine, throttle, 9, dt);
+  // Lift progressively if a slide is already developing.
+  const throttleCut = assisted ? clamp((Math.abs(linear.dot(r)) - 1.15) / 1.6, 0, 1) : 0;
   const motor =
     car.engine *
+    (1 - throttleCut) *
     (car.health > 0 ? 1 : 0) *
     Math.min(10000, 185000 / Math.max(1, abs)) *
     clamp(1 - (abs - (throttle < 0 ? 10 : 42)) * 0.25, 0, 1);
@@ -192,7 +223,10 @@ export function drive(sim, car, input, dt) {
     const capacity = brake * (rear ? 3200 : 5400) + (locked ? 9000 : 0);
     const hold = (still * (locked && !brake ? 2 : 1) * b.mass() * 9.81) / 4;
     const braking = clamp((along * mass) / (dt * 4) - dir.y * hold, -capacity, capacity);
-    let fx = (rear ? motor / 2 : 0) - braking;
+    // Reserve some of each rear tire's traction for lateral force as the
+    // driver winds on lock. No correction is applied to the chassis itself.
+    const driveLimit = assisted ? tireLimit * (1 - 0.75 * cornering) : Infinity;
+    let fx = (rear ? clamp(motor / 2, -driveLimit, driveLimit) : 0) - braking;
     const rolling = (kind === 'marsh' ? 0.171 : grass ? 0.083 : kind === 'dirt' ? 0.055 : 0.015) * load;
     fx -= clamp(along * 460, -rolling, rolling);
     if (!input) fx -= along * 1400;
@@ -207,7 +241,12 @@ export function drive(sim, car, input, dt) {
     fy *= scale;
     const loss = Math.max(0, 1 - scale);
     w.slip = Math.max(Math.abs(across) * loss, locked ? Math.abs(along) : 0);
-    if (rear && throttle > 0.7) w.slip = Math.max(w.slip, loss * 5);
+    if (rear && throttle > 0.7) {
+      // A spinning rear tire can chirp, even in a straight line. When
+      // traction control has cut power, count only the drive contribution.
+      const powered = assisted ? Math.abs(fx) / Math.max(1, tireLimit) : 1;
+      w.slip = Math.max(w.slip, loss * 5 * powered);
+    }
     car.skid = Math.max(car.skid, w.slip);
     const omega = locked ? 0 : (along + (rear ? car.engine * loss * 12 : 0)) / radius;
     w.omega = damp(w.omega, omega, 32, dt);
