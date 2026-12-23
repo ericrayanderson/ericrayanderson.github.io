@@ -28,7 +28,11 @@ const plainGroups = 0xffffffff,
 export const playerShape = new R.Capsule(half, radius);
 export function makePlayer(sim) {
   const b = sim.world.createRigidBody(
-    sim.dynamic(spawn).lockRotations().setCcdEnabled(true).setCanSleep(false)
+    sim
+      .dynamic(sim.spawn ?? spawn)
+      .lockRotations()
+      .setCcdEnabled(true)
+      .setCanSleep(false)
   );
   b.userData = { type: 'player', body: b };
   sim.world.createCollider(
@@ -40,9 +44,9 @@ export function makePlayer(sim) {
   );
   sim.player = b;
   sim.riding = null;
-  sim.facing = -1.87;
+  sim.facing = sim.spawnYaw ?? -1.87;
   sim.yaw = sim.facing;
-  sim.pitch = 0.205;
+  sim.pitch = sim.spawnPitch ?? 0.205;
   sim.nearCamera = false;
   sim.lastLook = -10;
   sim.held = null;
@@ -67,7 +71,12 @@ export function look(sim, input, dt) {
     sim.lastLook = sim.time;
   }
   if (input.camera) {
-    sim.nearCamera = !sim.nearCamera;
+    if (sim.geo && sim.riding && sim.nearCamera && !sim.hoodCamera) {
+      sim.hoodCamera = true;
+    } else {
+      sim.hoodCamera = false;
+      sim.nearCamera = !sim.nearCamera;
+    }
     sim.yaw = sim.riding ? carYaw(sim.riding) : sim.facing;
     sim.pitch = sim.nearCamera ? 0.055 : 0.24;
     sim.lastLook = -10;
@@ -118,6 +127,27 @@ export function movePlayer(sim, input, dt) {
   sim.facing = wrap(sim.facing + damp(0, wrap(targetYaw - sim.facing), 17, dt));
   const extra = sim.held?.mass || 0;
   const speed = (input.run ? 6.7 : 3.65) * Math.max(0.5, 1 - extra * 0.024);
+  // A capsule alone can get hung up on the lip of a dock or a curb.
+  // Check the next footfall for a firm, level step within a normal stride.
+  // Apply a push through the legs so walls and low ceilings still collide.
+  let stepRise = 0;
+  if (sim.grounded && hasMove && floor.normal.y > 0.992 && vel.y < 1.71) {
+    const ahead = pos.clone().addScaledVector(wish.clone().normalize(), radius + 0.064);
+    const tread = sim.world.castRayAndGetNormal(
+      new R.Ray(ahead, down),
+      half + radius,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      b,
+      (c) => c.parent() !== sim.held?.body
+    );
+    if (tread && tread.normal.y > 0.992 && tread.collider.parent().isFixed()) {
+      const rise = half + radius - tread.timeOfImpact;
+      if (rise > 0.018 && rise < 0.213) stepRise = rise;
+    }
+  }
   wish.multiplyScalar(speed);
   let support;
   if (sim.grounded) {
@@ -134,6 +164,9 @@ export function movePlayer(sim, input, dt) {
     sim.jumpAt = sim.time;
     sim.grounded = false;
     sim.sfx('jump');
+  } else if (stepRise) {
+    const vy = Math.min(1.69, Math.sqrt(2 * 9.81 * stepRise) * 0.91);
+    impulse.y = playerMass * clamp(vy - vel.y, 0, dt * 31.5);
   }
   b.applyImpulse(impulse, true);
   if (support?.isDynamic())
@@ -261,8 +294,10 @@ export function findFocus(sim) {
     if (obj === sim.held || obj.removed || obj.stowed || obj.inactive) return;
     const car = obj.type === 'car',
       door = obj.type === 'door';
-    const center = door && obj.garage ? obj.home : obj.attached ? obj.home : obj.body.translation();
-    if (Math.abs(center.x - origin.x) > 5 || Math.abs(center.z - origin.z) > 5) return;
+    // Target the opening while the movable panel is parked behind the side glass.
+    const doorway = door && (obj.garage || obj.kind === 'slider');
+    const center = doorway || obj.attached ? obj.home : obj.body.translation();
+    if (Math.abs(center.x - origin.x) > 6.3 || Math.abs(center.z - origin.z) > 6.3) return;
     const dims =
       obj.type === 'neighbor'
         ? [0.63, 1.77, 0.63]
@@ -280,7 +315,7 @@ export function findFocus(sim) {
     const dot = dir.normalize().dot(aim);
     if (dot < -0.45 && reach > 1.15) return;
     const goal = nearestPoint.clone();
-    if (door && obj.garage) goal.y = 1;
+    if (door && obj.garage) goal.y = obj.base.y + 1;
     const ray = goal.sub(eye),
       len = ray.length();
     if (
@@ -304,23 +339,19 @@ export function findFocus(sim) {
         ? 0.45
         : 0) -
       (car && sim.held?.mass <= 15 && sim.held.dim.every((n) => n < 1.1) ? 0.53 : 0) -
-      (door ? (obj.open ? -0.37 : 0.17) : 0) +
-      (obj.attached && obj.kind !== 'glass' ? 0.23 : 0);
+      (door ? (obj.open && obj.kind !== 'slider' ? -0.37 : 0.17) : 0) +
+      (obj.attached ? (obj.kind === 'glass' ? 0.095 : 0.23) : 0);
     if (score < best) {
       best = score;
       selected = obj;
     }
   };
   for (const car of sim.cars) if (car.role !== 'cop' || !sim.heat) consider(car);
-  for (const door of sim.doors) consider(door);
+  for (const door of sim.doors)
+    if (Math.abs(origin.x - door.home.x) < 8 && Math.abs(origin.z - door.home.z) < 8) consider(door);
   for (const person of sim.people) if (!person.fallen) consider(person);
   for (const obj of sim.objects) {
-    if (
-      obj.attached ||
-      (Math.abs(origin.x - obj.home.x) < 5 && Math.abs(origin.z - obj.home.z) < 5) ||
-      !obj.body.isSleeping() ||
-      obj.moved
-    )
+    if (obj.moved || (Math.abs(origin.x - obj.home.x) < 5 && Math.abs(origin.z - obj.home.z) < 5))
       consider(obj);
   }
   sim.focus = selected;
@@ -353,7 +384,10 @@ export function actionLabels(sim) {
     c = sim.riding;
   if (sim.sitting) return { use: 'Stand', secondary: '', name: sim.sitting.o.name };
   if (c)
-    return { use: 'Exit', secondary: sim.inShop() ? 'Service' : garageRemote(sim) ? 'Garage' : 'Horn' };
+    return {
+      use: sim.tour ? 'Drive' : 'Exit',
+      secondary: sim.inShop() ? 'Service' : garageRemote(sim) ? 'Garage' : 'Horn',
+    };
   if (sim.held) {
     return {
       use: canLoad(sim.held, o)
@@ -367,6 +401,7 @@ export function actionLabels(sim) {
       name: sim.held.name,
     };
   }
+  if (o?.kind === 'tv') return { use: o.on ? 'Off' : 'On', secondary: 'Push', name: o.name };
   if (!o) return { use: 'Use', secondary: 'Push' };
   switch (o.type) {
     case 'neighbor':
@@ -425,6 +460,7 @@ function push(sim, o) {
   sim.sfx('push');
 }
 export function seatPlayer(sim, car) {
+  sim.hoodCamera = false;
   sim.backing = sim.rearView = false;
   sim.player.collider(0).setEnabled(!car);
   sim.player.setBodyType(car ? R.RigidBodyType.KinematicPositionBased : R.RigidBodyType.Dynamic, true);
@@ -548,17 +584,28 @@ export function use(sim, input) {
   if (o.type === 'neighbor') {
     o.wave = sim.time + 2.75;
     sim.sfx('pickup', 0.54);
-    const tips = [
-      'Try a shot at Pinewood Park.',
-      'The ramps are at the rail yard.',
-      'Torres Auto can fix that paint.',
-      'Check the storage depot.',
-      'Stop by Sunnyside sometime.',
-      'Keep it slow past the park.',
-      'There’s a shortcut through the lots.',
-      'Nice weather for a drive.',
-    ];
-    sim.notify(o.name + '  “' + tips[sim.people.indexOf(o)] + '”', 3.1);
+    const tips = sim.geo
+      ? [
+          'Head down East Shore for the dock.',
+          'West Shore leads to Main Beach.',
+          'Try a shot at Pinewood Park.',
+          'The skiffs bob when you step in.',
+          'Torres Auto has the paint you need.',
+          'Take Duryea Drive through the marsh.',
+          'Try the deck for a view of the yard.',
+          'Follow the beach out to the point.',
+        ]
+      : [
+          'Try a shot at Pinewood Park.',
+          'The ramps are at the rail yard.',
+          'Torres Auto can fix that paint.',
+          'Check the storage depot.',
+          'Stop by Sunnyside sometime.',
+          'Keep it slow past the park.',
+          'There’s a shortcut through the lots.',
+          'Nice weather for a drive.',
+        ];
+    sim.notify(o.name + '  “' + tips[sim.people.indexOf(o) % tips.length] + '”', 3.1);
     return;
   }
   if (input.action) {
@@ -575,6 +622,9 @@ export function use(sim, input) {
       take(sim, c);
     } else if (o.kind === 'garage') toggleDoor(sim, o);
     else push(sim, o);
+  } else if (o.kind === 'tv') {
+    o.on = !o.on;
+    sim.sfx('latch');
   } else if (o.type === 'car') enter(sim, o);
   else if (o.type === 'door') toggleDoor(sim, o);
   else if (!take(sim, o)) push(sim, o);

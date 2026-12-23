@@ -9,7 +9,7 @@ import { openBin, toggleDoor } from '../src/objects.js';
 
 await R.init();
 function start(t, ambient = false) {
-  const s = new Game({}, ambient);
+  const s = new Game({}, ambient, 'briar');
   t.after(() => s.dispose());
   s.run = (n, input = {}) => {
     for (let i = 0; i < n; i++) s.step(input);

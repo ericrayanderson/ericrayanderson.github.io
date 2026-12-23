@@ -195,7 +195,7 @@ function hoop(s, p, a) {
     s.fix(pt(0.24 * Math.sin(t), 3.05, 1.53 + 0.24 * Math.cos(t)), [0.1, 0.032, 0.032], a + t);
   }
 }
-function park(s, c, water) {
+export function park(s, c, water) {
   const { wall, pt, prop, art } = localBuild(s, c, 0);
   if (water) {
     art('tower', 0, 0, 0);
@@ -240,16 +240,22 @@ function ramp(s, p, a, w, d, h) {
   s.fix(center, size, a, 'stone', q);
   s.art('ramp', center, a, { q, size });
 }
-function business(s, c, kind) {
-  const yaw = c.z > 0 ? Math.PI : 0;
+export function business(s, c, kind, orientation) {
+  const yaw = orientation ?? (c.z > 0 ? Math.PI : 0);
   const { pt, wall, prop, box, art } = localBuild(s, c, yaw);
   const depot = kind === 'depot',
     garage = kind === 'garage',
     diner = kind === 'diner';
   let colors = { market: 0x3c9a8a, garage: 0xce5736, depot: 0x315467, diner: 0x952c4b };
   const accent = colors[kind],
-    wallColor = diner ? 0xefbd8e : 0xd6c5a9;
-  s.block(pt(0, 0.005, 0), [50, 0.08, 50], 0x858080, yaw);
+    wallColor = s.geo && diner ? 0xb8b7ac : diner ? 0xefbd8e : 0xd6c5a9;
+  if (s.geo) {
+    if (garage) s.stops.repo = pt(0, 0.055, 5.65);
+    if (diner) s.stops.cash = pt(0, 0.055, 7.6);
+    if (kind === 'market') s.stops.parcel = pt(0, 0.055, 7.35);
+  }
+  const [, , , width, depth] = s.geo?.sites[kind] || [0, 0, 0, 50, 50];
+  s.block(pt(0, 0.005, 0), [width, 0.08, depth], 0x858080, yaw);
   const name = {
     market: 'LUCKY  MART',
     garage: 'TORRES   AUTO',
@@ -319,7 +325,7 @@ function business(s, c, kind) {
     s.car(pt(-10, 0.74, 5.8), yaw, 0xd1c295);
   }
 }
-function yard(s, c) {
+export function yard(s, c) {
   const { pt, wall, box, prop } = localBuild(s, c, 0);
   s.block(pt(0, 0.002, 0), [50, 0.075, 50], 0x91877e);
   for (let side of [-1, 1]) {

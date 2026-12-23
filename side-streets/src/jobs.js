@@ -1,6 +1,7 @@
 import R from '@dimforge/rapier3d-compat';
 import { v, vec, up, distance, clamp, front, snap, heading, wrap, rotate } from './math.js';
 import { places } from './neighborhood.js';
+import { site } from './elevation.js';
 import { carYaw, resetCar, setLoad } from './vehicle.js';
 import { unparkProp } from './objects.js';
 import { release } from './player.js';
@@ -57,6 +58,9 @@ const gates = [
   [42, -3],
 ].map(([x, z]) => v(x, 0, z));
 export function setupJobs(s, save) {
+  s.stops ??= stops;
+  s.gates ??= gates;
+  s.runTarget ??= 65;
   s.cash = Number.isFinite(save.cash) ? clamp(save.cash, 0, 999999999) : 250;
   s.best = Number.isFinite(save.best) && save.best > 0 ? save.best : 0;
   s.completed = save.completed || {};
@@ -120,7 +124,7 @@ export function selectJob(s, id, announce = true) {
   s.goal = objective(s);
 }
 function cargoGoal(s, obj, label) {
-  const end = stops[s.job],
+  const end = s.stops[s.job],
     loaded = obj.stowed,
     carrying = s.held === obj;
   let acquired = carrying || (loaded && s.riding === loaded);
@@ -143,7 +147,7 @@ export function objective(s) {
     case 'repo': {
       const active = s.riding === s.repo;
       return {
-        point: active ? stops.repo : vec(s.repo.body.translation()),
+        point: active ? s.stops.repo : vec(s.repo.body.translation()),
         area: active,
         step: active ? (s.heat ? 'Lose the patrol' : 'Park at Torres Auto') : 'Take the red coupe',
         hide: active && s.heat > 0,
@@ -151,11 +155,11 @@ export function objective(s) {
     }
     case 'dash':
       return {
-        point: gates[s.gate],
+        point: s.gates[s.gate],
         step: !s.riding
           ? 'Get in a car'
           : s.gate
-            ? 'Gate ' + s.gate + ' / ' + (gates.length - 1)
+            ? 'Gate ' + s.gate + ' / ' + (s.gates.length - 1)
             : 'Drive through the start gate',
         area: true,
       };
@@ -170,7 +174,8 @@ export function objective(s) {
         for (let ball of s.balls) {
           if (ball.stowed) continue;
           const bp = vec(ball.body.translation());
-          const d = distance(s.position(), bp) + Math.max(0, distance(bp, places.court) - 19) * 3;
+          const d =
+            distance(s.position(), bp) + Math.max(0, distance(bp, (s.places || places).court) - 19) * 3;
           if (d < best) {
             best = d;
             target = bp;
@@ -178,7 +183,7 @@ export function objective(s) {
         }
       }
       return {
-        point: target || v(-25, 0, -23),
+        point: target || s.hoops[0],
         step:
           (s.held?.kind === 'ball' ? 'Face the rim and throw' : 'Grab a basketball') +
           ' · ' +
@@ -206,10 +211,8 @@ export function checkJobs(s) {
     if (ball.stowed || s.held === ball || ball.body.isSleeping()) continue;
     const p = ball.body.translation();
     if (
-      ball.lastHeight > 3.05 &&
-      p.y <= 3.05 &&
       ball.body.linvel().y < 0 &&
-      s.hoops.some((h) => distance(p, h) < 0.19)
+      s.hoops.some((h) => ball.lastHeight > h.y && p.y <= h.y && distance(p, h) < 0.19)
     ) {
       if (s.job === 'hoops' && ++s.shots >= 3) finish(s, jobs.hoops.pay, 'Three baskets');
       else {
@@ -229,17 +232,17 @@ export function checkJobs(s) {
       s.notify('Waypoint reached');
     }
   }
-  if (s.job === 'dash' && s.riding && distance(p, gates[s.gate]) < 5.6) {
+  if (s.job === 'dash' && s.riding && distance(p, s.gates[s.gate]) < 5.6) {
     if (s.gate === 0) s.runStart = s.time;
     s.gate++;
     s.sfx('pickup');
-    if (s.gate === gates.length) {
+    if (s.gate === s.gates.length) {
       const score = s.time - s.runStart;
       const record = !s.best || score < s.best;
       if (record) s.best = score;
       finish(
         s,
-        jobs.dash.pay * (score < 65 ? 2 : 1),
+        jobs.dash.pay * (score < s.runTarget ? 2 : 1),
         (record ? 'Record ' : 'Finish ') + score.toFixed(2) + 's'
       );
       s.gate = 0;
@@ -247,8 +250,8 @@ export function checkJobs(s) {
     }
   }
   if (
-    stops[s.job] &&
-    distance(p, stops[s.job]) < 4.25 &&
+    s.stops[s.job] &&
+    distance(p, s.stops[s.job]) < 4.25 &&
     (!s.riding || Math.abs(s.riding.speed) < 1.35)
   ) {
     if (s.job === 'repo' && s.riding === s.repo && !s.heat) {
@@ -271,19 +274,44 @@ export function checkJobs(s) {
 function spawnPatrol(s, car, distant = false) {
   const p = s.position();
   const candidates = [];
-  for (let i = -2; i <= 2; i++)
-    for (let j = -2; j <= 2; j++) {
-      const point = v(i * 68, 0.68, j * 68);
-      const d = distance(point, p);
-      if (d < 42 || s.cars.some((c) => !c.inactive && distance(c.body.translation(), point) < 8))
-        continue;
-      const angle = heading(p.clone().sub(point));
-      candidates.push({
-        point,
-        score: Math.abs(d - (distant ? 98 : 61)) + s.rand() * 13,
-        angle: (Math.round((angle * 2) / Math.PI) * Math.PI) / 2,
-      });
+  if (s.net) {
+    for (const edge of s.net.edges) {
+      if (edge.width < 6.1 || edge.len < 6) continue;
+      const steps = Math.ceil(edge.len / 26);
+      for (let j = 0; j < steps; j++) {
+        const t = (j + 0.5) / steps;
+        const point = site(edge.a.x + t * edge.dx, 0.7, edge.a.z + t * edge.dz);
+        const d = distance(point, p);
+        if (d < 44 || s.cars.some((c) => !c.inactive && distance(c.body.translation(), point) < 7.5))
+          continue;
+        const aim = heading(p.clone().sub(point));
+        const angle = Math.abs(wrap(aim - edge.yaw)) < Math.PI / 2 ? edge.yaw : edge.yaw + Math.PI;
+        candidates.push({ point, angle, score: Math.abs(d - (distant ? 101 : 63)) + s.rand() * 12 });
+      }
     }
+    // Do not send the patrol from the other side of an inlet.
+    candidates.sort((a, b) => a.score - b.score);
+    for (const c of candidates.slice(0, 9)) {
+      const path = s.net.route(c.point, p, true);
+      let travel = 0;
+      for (let i = 1; i < path.length; i++) travel += distance(path[i], path[i - 1]);
+      c.score += Math.min(50, Math.max(0, travel - distance(p, c.point)) * 0.76);
+      if (path.length > 1) c.angle = heading(path[1].clone().sub(path[0]));
+    }
+  } else
+    for (let i = -2; i <= 2; i++)
+      for (let j = -2; j <= 2; j++) {
+        const point = v(i * 68, 0.68, j * 68);
+        const d = distance(point, p);
+        if (d < 42 || s.cars.some((c) => !c.inactive && distance(c.body.translation(), point) < 8))
+          continue;
+        const angle = heading(p.clone().sub(point));
+        candidates.push({
+          point,
+          score: Math.abs(d - (distant ? 98 : 61)) + s.rand() * 13,
+          angle: (Math.round((angle * 2) / Math.PI) * Math.PI) / 2,
+        });
+      }
   const opt = candidates.sort((a, b) => a.score - b.score)[0];
   if (!opt) return;
   car.body.setEnabled(true);
@@ -338,6 +366,13 @@ function clearSight(s, car, target) {
   );
 }
 function roadGoal(s, car, p, target) {
+  if (s.net) {
+    if (car.destination && distance(p, car.destination) > 6 && s.time - car.turnTime < 0.52)
+      return car.destination;
+    const path = s.net.route(p, target, true);
+    car.turnTime = s.time;
+    return (car.destination = path.find((pt) => distance(pt, p) > 14) ?? path.at(-1) ?? target);
+  }
   // Choose the next corner on a Manhattan grid. Preserve a chosen turn until
   // the driver gets there so an evasive target cannot make it oscillate.
   const cx = snap(p.x),
@@ -398,7 +433,10 @@ export function updatePatrol(s) {
       continue;
     }
     if (seen) car.destination = null;
-    const dest = seen
+    const straight =
+      seen &&
+      (!s.net || d < 8 || [0.2, 0.4, 0.6, 0.8].every((f) => s.isLand(p.clone().lerp(target, f))));
+    const dest = straight
       ? target.clone().addScaledVector(playerV, clamp(d * 0.022, 0, 0.64))
       : roadGoal(s, car, p, target);
     const steer = wrap(carYaw(car) - heading(dest.clone().sub(p)));

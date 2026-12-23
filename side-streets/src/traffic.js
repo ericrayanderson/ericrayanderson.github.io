@@ -1,5 +1,8 @@
 import R from '@dimforge/rapier3d-compat';
 import { v, vec, front, rotate, clamp, heading, wrap, distance, damp } from './math.js';
+import { site, elevation, lift, roadRotation } from './elevation.js';
+import { shoreLoop, harborLoop, beachLoop, scenicLoop } from './groton.js';
+import { circuitThrough } from './streets.js';
 import { carYaw } from './vehicle.js';
 
 function circuit(x, z, rx, rz, radius) {
@@ -55,17 +58,18 @@ function along(route, p, index, steps) {
 function addTraffic(s, route, i, speed, color) {
   let p = route[i],
     yaw = heading(route[next(route, i)].clone().sub(p));
-  const car = s.car(p.clone().setY(0.69), yaw, color, 'traffic');
+  const car = s.car(p.clone().setY(0.69 + (s.geo ? elevation(p.x, p.z) : 0)), yaw, color, 'traffic');
   car.traffic = { route, i, speed, blocked: 0 };
   car.body.setLinvel(front(yaw).multiplyScalar(speed * 0.48), true);
   car.name = 'Street coupe';
 }
 const names = ['Lou', 'Val', 'Rory', 'Sam', 'Kit', 'Toni', 'Terry', 'Sol'];
-function walker(s, x, z, offset, reverse, color) {
-  const route = circuit(x, z, 26.14, 26.14, 2.98);
+function walker(s, x, z, offset, reverse, color, path) {
+  const route = path ?? circuit(x, z, 26.14, 26.14, 2.98);
   if (reverse) route.reverse();
   const i = Math.floor(route.length * offset);
   const start = route[i].clone().setY(0.987);
+  if (s.geo) lift(start);
   const b = s.world.createRigidBody(
     s.dynamic(start).lockRotations().setCcdEnabled(true).setAngularDamping(1.75)
   );
@@ -77,7 +81,7 @@ function walker(s, x, z, offset, reverse, color) {
     start,
     color,
     type: 'neighbor',
-    name: names[s.people.length],
+    name: names[s.people.length % names.length],
     pace: 1.22 + 0.36 * s.rand(),
     stride: i * 0.5,
     yaw: 0,
@@ -92,6 +96,71 @@ function walker(s, x, z, offset, reverse, color) {
 }
 export function populate(s) {
   s.people = [];
+  if (s.geo) {
+    const routes = [
+      shoreLoop,
+      harborLoop,
+      beachLoop,
+      [
+        [-249, -536],
+        [-178, -675],
+        [-141, -562],
+      ],
+      [
+        [149, -198],
+        [427, -235],
+        [429, -452],
+        [307, -445],
+      ],
+      [
+        [335, 221],
+        [296, 238],
+        [59, 374],
+        [72, 180],
+        [219, 121],
+      ],
+    ];
+    const colors = [0xe6dfc8, 0x306279, 0xc64436, 0x486c56, 0xb7874a, 0x6a7583, 0x4d405a, 0x6598a5];
+    let i = 0;
+    for (const via of routes) {
+      const route = circuitThrough(s.net, via);
+      for (const fraction of via === shoreLoop ? [0.12, 0.46, 0.81] : [0.44]) {
+        addTraffic(s, route, Math.round(route.length * fraction), 10.6 + s.rand() * 2.1, colors[i++]);
+      }
+      const walk = circuitThrough(s.net, via, 3.715);
+      for (let j = 1; j <= 4; j++) {
+        const offset = (j - 0.28) / 4;
+        walker(s, 0, 0, offset, j % 2 === 0, s.rand.pick(colors), walk.slice());
+      }
+    }
+    // Paved parking spaces have clearance for both the car and walking
+    // up to a door. Sleeping cars still receive collision impulses.
+    for (const [x, z, yaw] of s.geo.parking) {
+      const car = s.car(
+        site(x, 0.62, z),
+        yaw,
+        s.rand.pick([...colors, 0x9b9a98, 0xd5d5d5, 0x34373c, 0x252735, 0xeee9d8]),
+        'parked'
+      );
+      const p = car.spawnPosition,
+        angle = roadRotation(p, yaw);
+      car.body.setRotation(angle, false);
+      for (const w of car.wheels) {
+        const tire = v(w.x, -0.62, w.z).applyQuaternion(angle).add(p);
+        w.travel = 0.437 + tire.y - elevation(tire.x, tire.z);
+      }
+      car.body.sleep();
+    }
+    // A few open spaces at the commercial lots.
+    for (const [x, z, yaw] of [
+      [767, -680, 0],
+      [-72, -556, 3.42],
+      [-88, 468, 0.98],
+    ]) {
+      s.car(site(x, 0.71, z), yaw, s.rand.pick(colors), 'parked');
+    }
+    return;
+  }
   const outer = circuit(0, 0, 133, 133, 9.2);
   const east = circuit(68, 34, 65, 31, 9.5);
   const west = circuit(-68, -34, 65, 31, 9.5);
@@ -110,9 +179,24 @@ export function populate(s) {
 }
 
 const corridor = new R.Cuboid(0.984, 0.5, 0.28);
-export function steerTraffic(s, car, dt) {
-  const traffic = car.traffic;
-  if (!traffic || car === s.riding) return;
+export function scenicRoute(s) {
+  const route = circuitThrough(s.net, scenicLoop);
+  const start = nearest(route, v(427, 0, -110));
+  // Start in the seaward stretch, facing south. Clear a full car length
+  // either side of the starting point, even on a busy road.
+  for (let j = 0; j < route.length; j++) {
+    const i = next(route, start, j);
+    const p = lift(route[i].clone().setY(0.702));
+    const yaw = heading(route[next(route, i, 3)].clone().sub(p));
+    if (!s.world.intersectionWithShape(p, roadRotation(p, yaw), new R.Cuboid(1.12, 0.55, 7.5))) {
+      return { p, yaw, route, i, speed: 9.3, blocked: 0 };
+    }
+  }
+  return null;
+}
+
+export function steerTraffic(s, car, dt, traffic = car.traffic) {
+  if (!traffic || (car === s.riding && traffic !== s.tour)) return;
   const { route, i } = traffic;
   const p = vec(car.body.translation());
   const yaw = carYaw(car);
@@ -137,7 +221,9 @@ export function steerTraffic(s, car, dt) {
     undefined,
     undefined,
     car.body,
-    (col) => col.isEnabled()
+    // The horizontal sweep sees the pavement ahead on an uphill road.
+    // Keep kerbs, walls, props and other traffic in the sweep.
+    (col) => col.isEnabled() && s.surfaces.get(col.handle) !== 'ground'
   );
   const turnSpeed = clamp(traffic.speed / (1 + Math.abs(turn) * 1.55), 5.8, traffic.speed);
   const desired = obstruction

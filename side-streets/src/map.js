@@ -1,3 +1,4 @@
+import { CoastMap } from './coastmap.js';
 import { v, roads, clamp, distance } from './math.js';
 import { places } from './neighborhood.js';
 
@@ -100,13 +101,15 @@ function placeName(s, p) {
 export class MapView {
   constructor(s) {
     this.s = s;
-    this.map = streetMap(s);
+    if (s.geo) this.coast = new CoastMap(s, marker);
+    else this.map = streetMap(s);
     this.radar = $('radar');
-    this.radar.width = this.radar.height = 430;
+    if (!s.geo) this.radar.width = this.radar.height = 430;
     this.region = $('bigmap');
     this.last = -1;
   }
   draw(large = false) {
+    if (this.coast) return this.coast.draw(large);
     const s = this.s,
       p = s.position();
     if (!large && s.time - this.last < 0.065) return;
@@ -201,6 +204,7 @@ export class MapView {
     }
   }
   point(e) {
+    if (this.coast) return this.coast.point(e);
     const r = this.region.getBoundingClientRect();
     const x = clamp(((e.clientX - r.left) / r.width) * 320 - 160, -154, 154);
     const z = clamp(((e.clientY - r.top) / r.height) * 320 - 160, -154, 154);

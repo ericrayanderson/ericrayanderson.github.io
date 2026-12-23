@@ -1,8 +1,12 @@
 import R from '@dimforge/rapier3d-compat';
 import { v, vec, shift, spawn, rotate, stepTime as dt, clamp, distance, snap } from './math.js';
-import { populate, steerTraffic, pedestrians } from './traffic.js';
+import { populate, steerTraffic, pedestrians, scenicRoute } from './traffic.js';
 import { stand } from './seats.js';
 import { SceneData } from './scene.js';
+import { buildGroton } from './groton.js';
+import { floatObject } from './ground.js';
+import { roadRotation } from './elevation.js';
+import { floatSkiffs } from './shore.js';
 import { buildTown } from './neighborhood.js';
 import { updateDoors } from './objects.js';
 import { drive, resetCar } from './vehicle.js';
@@ -28,7 +32,7 @@ import {
 } from './jobs.js';
 
 export class Game extends SceneData {
-  constructor(save = {}, ambient = true) {
+  constructor(save = {}, ambient = true, map = 'groton') {
     super();
     this.time = 0;
     this.ticks = 0;
@@ -36,9 +40,14 @@ export class Game extends SceneData {
     this.lastCrash = -10;
     this.lastPropSound = -10;
     this.message = null;
+    this.tour = null;
     this.save = () => {};
     this.effect = () => {};
-    buildTown(this);
+    if (map === 'briar') buildTown(this);
+    else buildGroton(this);
+    this.spawn ??= spawn;
+    this.spawnYaw ??= -1.87;
+    this.spawnPitch ??= 0.205;
     this.balls = this.objects.filter((o) => o.kind === 'ball');
     this.own = this.cars.find((o) => o.role === 'own');
     this.drivingColor = Number.isInteger(save.color) ? save.color : this.own.color;
@@ -62,13 +71,38 @@ export class Game extends SceneData {
     return actionLabels(this);
   }
   select(id) {
+    this.tour = null;
     selectJob(this, id);
+  }
+  beginTour() {
+    if (!this.geo || this.riding || this.held || this.sitting) return false;
+    const trip = scenicRoute(this);
+    if (!trip) {
+      this.notify('Road blocked. Starting at home.');
+      return false;
+    }
+    selectJob(this, 'roam', false);
+    resetCar(this.own, trip.p, trip.yaw);
+    seatPlayer(this, this.own);
+    this.tour = trip;
+    this.focus = null;
+    this.hoodCamera = true;
+    this.nearCamera = true;
+    this.pitch = 0.035;
+    this.lastLook = -10;
+    this.yaw = trip.yaw;
+    this.streamDistrict(trip.p);
+    return true;
   }
   notify(text, seconds = 2, tone = 'plain') {
     this.message = { text, until: this.time + seconds, tone };
   }
   inShop() {
-    return this.riding && distance(this.position(), repairBay) < 5.5 && Math.abs(this.riding.speed) < 2;
+    return (
+      this.riding &&
+      distance(this.position(), this.stops?.repo ?? repairBay) < 5.5 &&
+      Math.abs(this.riding.speed) < 2
+    );
   }
   service() {
     if (this.cash < 60) {
@@ -87,11 +121,28 @@ export class Game extends SceneData {
   crime(n) {
     raiseHeat(this, n);
   }
+  roadSpace(p, yaw, car) {
+    return this.net.pullOff(
+      p,
+      yaw,
+      (q, dir) =>
+        !this.world.intersectionWithShape(
+          q,
+          roadRotation(q, dir),
+          new R.Cuboid(1.048, 0.661, 2.53),
+          undefined,
+          undefined,
+          undefined,
+          car?.body
+        )
+    );
+  }
   recover(busted = false) {
     if (!busted && this.heat) {
       this.notify('Lose the patrol before recovering');
       return;
     }
+    this.tour = null;
     let car = this.riding;
     if (this.sitting) stand(this, true);
     release(this);
@@ -114,27 +165,32 @@ export class Game extends SceneData {
       this.save();
     } else if (car) {
       const p = this.position();
-      const x = snap(p.x),
-        z = snap(p.z);
-      const north = Math.abs(p.x - x) < Math.abs(p.z - z);
-      let goal = north ? v(x, 0.76, clamp(p.z, -135, 135)) : v(clamp(p.x, -135, 135), 0.76, z);
-      const yaw = north ? 0 : Math.PI / 2;
-      for (let off of [0, 6, -6, 12, -12, 18, -18]) {
-        const test = shift(goal, 0, 0, off, yaw);
-        if (
-          Math.max(Math.abs(test.x), Math.abs(test.z)) < 140 &&
-          !this.world.intersectionWithShape(
-            test,
-            rotate(yaw),
-            new R.Cuboid(1.04, 0.66, 2.5),
-            undefined,
-            undefined,
-            undefined,
-            car.body
-          )
-        ) {
-          goal = test;
-          break;
+      let goal, yaw;
+      if (this.net) {
+        ({ p: goal, yaw } = this.roadSpace(p, this.yaw, car));
+      } else {
+        const x = snap(p.x),
+          z = snap(p.z);
+        const north = Math.abs(p.x - x) < Math.abs(p.z - z);
+        goal = north ? v(x, 0.76, clamp(p.z, -135, 135)) : v(clamp(p.x, -135, 135), 0.76, z);
+        yaw = north ? 0 : Math.PI / 2;
+        for (let off of [0, 6, -6, 12, -12, 18, -18]) {
+          const test = shift(goal, 0, 0, off, yaw);
+          if (
+            Math.max(Math.abs(test.x), Math.abs(test.z)) < 140 &&
+            !this.world.intersectionWithShape(
+              test,
+              rotate(yaw),
+              new R.Cuboid(1.04, 0.66, 2.5),
+              undefined,
+              undefined,
+              undefined,
+              car.body
+            )
+          ) {
+            goal = test;
+            break;
+          }
         }
       }
       resetCar(car, goal, yaw);
@@ -147,12 +203,32 @@ export class Game extends SceneData {
       this.notify('Back home');
       if (this.job === 'parcel') restoreObject(this.parcel);
       if (this.job === 'cash') restoreObject(this.cashcase);
+      // Bring the empty car back from a distant stop only if its spot is free.
+      const own = this.own;
+      if (
+        this.geo &&
+        !own.cargo &&
+        distance(own.body.translation(), this.spawn) > 58 &&
+        !this.world.intersectionWithShape(
+          own.spawnPosition,
+          rotate(own.yaw0),
+          new R.Cuboid(1.03, 0.642, 2.48),
+          undefined,
+          undefined,
+          undefined,
+          own.body
+        )
+      ) {
+        resetCar(own, own.spawnPosition, own.yaw0);
+      }
     }
-    this.player.setTranslation(spawn, true);
+    this.player.setTranslation(this.spawn, true);
+    this.streamDistrict?.(this.spawn);
     this.player.setLinvel(v(), true);
-    this.facing = this.yaw = -1.87;
-    this.pitch = 0.205;
+    this.facing = this.yaw = this.spawnYaw;
+    this.pitch = this.spawnPitch;
     this.lastLook = -10;
+    findFocus(this);
   }
   detach(obj, impulse, causedByPlayer = true) {
     if (!obj.attached) return;
@@ -257,10 +333,54 @@ export class Game extends SceneData {
       if (d < 20) this.sfx('bounce', clamp(J / 5, 0.15, 1) * (1 - d / 20));
     }
   }
+  checkWater() {
+    const p = this.position();
+    if (p.y < -1.52) {
+      if (this.riding || this.heat) this.recover(!!this.heat);
+      else {
+        const road = this.roadSpace(p, this.facing);
+        this.player.setTranslation(road.p.clone().setY(road.p.y + 0.221), true);
+        this.player.setLinvel(v(), true);
+        this.facing = this.yaw = road.yaw;
+        this.streamDistrict(road.p);
+        findFocus(this);
+        this.notify('Back on dry land');
+      }
+    }
+    for (const car of this.cars) {
+      if (car.inactive || car === this.riding || car.body.translation().y > -1.83) continue;
+      const spot = this.roadSpace(car.body.translation(), car.yaw0, car);
+      resetCar(car, spot.p, spot.yaw);
+    }
+    for (const person of this.people)
+      if (person.body.translation().y < -1.6) {
+        person.body.setTranslation(person.start, true);
+        person.body.setLinvel(v(), true);
+        person.body.setRotation(rotate(0), true);
+        person.body.lockRotations(true, true);
+        person.fallen = 0;
+      }
+  }
   step(input = {}) {
     this.time += dt;
     this.ticks++;
+    if (this.geo && this.ticks % 6 === 1) this.streamDistrict(this.position());
     if (this.message?.until < this.time) this.message = null;
+    // Looking around, changing cameras, lights and the horn stay available
+    // on the tour. A manual driving input transfers the existing wheel speed,
+    // engine state and momentum to the player without resetting the car.
+    if (
+      this.tour &&
+      (input.use ||
+        Math.abs(input.steer) > 0.04 ||
+        input.throttle > 0.04 ||
+        input.brake > 0.04 ||
+        input.hand)
+    ) {
+      this.tour = null;
+      if (input.use) input = { ...input, use: false };
+      this.notify('You have the wheel');
+    }
     look(this, input, dt);
     if (this.held && input.action && input.actionHeld && !input.use) this.throwStart = this.time;
     else if (this.throwStart != null) {
@@ -279,27 +399,55 @@ export class Game extends SceneData {
     }
     updateDoors(this, dt);
     pedestrians(this, dt);
+    if (this.geo) floatSkiffs(this, dt);
     for (const car of this.cars) {
       if (car.inactive) continue;
+      if (
+        car !== this.riding &&
+        car.role === 'parked' &&
+        !car.door &&
+        !car.trunk &&
+        car.body.isSleeping()
+      )
+        continue;
+      if (car === this.riding && this.tour && this.ticks % 7 === 1) {
+        steerTraffic(this, car, dt * 7, this.tour);
+        if (this.tour.blocked > 8) {
+          this.tour = null;
+          this.notify('Road blocked · Take the wheel', 4);
+        }
+      }
       if (car.traffic && this.ticks % 7 === 1) steerTraffic(this, car, dt * 7);
       if (car.door > 0) car.door = Math.max(0, car.door - 1.45 * dt);
       if (car.trunk > 0) car.trunk = Math.max(0, car.trunk - 1.15 * dt);
-      let cmd = car === this.riding ? input : car.role === 'cop' || car.traffic ? car.command : null;
+      let cmd =
+        car === this.riding
+          ? this.tour
+            ? car.command
+            : input
+          : car.role === 'cop' || car.traffic
+            ? car.command
+            : null;
       drive(this, car, cmd, dt);
     }
     this.world.step(this.queue);
     this.collisions();
     this.world.forEachActiveRigidBody((body) => {
       const obj = body.userData;
-      if (obj?.type === 'prop') obj.moved = true;
+      if (obj?.type === 'prop') {
+        obj.moved = true;
+        if (this.geo) floatObject(obj, body, body.translation(), dt);
+      }
     });
     checkJobs(this);
     if (!this.riding && !this.sitting && this.ticks % 6 === 0) findFocus(this);
+    if (this.geo && this.ticks % 12 === 0) this.checkWater();
     if (this.ticks % 45 === 0) {
       for (const o of this.objects) {
         if (o.attached || o.removed || o.stowed || o.body.isSleeping()) continue;
         const p = o.body.translation();
-        if (p.y < -5 || Math.max(Math.abs(p.x), Math.abs(p.z)) > 159) {
+        const [x0, z0, x1, z1] = this.geo?.bounds ?? [-159, -159, 159, 159];
+        if (p.y < -5 || p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1) {
           if (o === this.held) release(this);
           restoreObject(o);
         }

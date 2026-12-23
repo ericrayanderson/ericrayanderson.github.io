@@ -1,5 +1,6 @@
 import './style.css';
 import R from '@dimforge/rapier3d-compat';
+import { lift } from './elevation.js';
 import { Game } from './game.js';
 import { View } from './render.js';
 import { Controls } from './input.js';
@@ -11,7 +12,21 @@ import { MapView } from './map.js';
 import { stepTime, clamp } from './math.js';
 
 const $ = (id) => document.getElementById(id);
-const key = 'side-streets-v1';
+const classic = new URLSearchParams(location.search).get('map') === 'briar';
+const key = classic ? 'side-streets-v1' : 'side-streets-groton-v1';
+if (classic) {
+  document.title = 'Side Streets • Briar Glen';
+  $('town').innerHTML = '<i></i>BRIAR GLEN <b>★</b> 1994<i></i>';
+  $('mapPanel').querySelector('h2').textContent = 'Briar Glen';
+  $('loading').querySelector('h2').textContent = 'Entering Briar Glen';
+  $('game').setAttribute('aria-label', 'Briar Glen 3D game');
+  $('bigmap').setAttribute('aria-label', 'Map of Briar Glen. Select a point to set a waypoint.');
+  $('switchTown').textContent = 'Switch to Groton Long Point';
+} else {
+  document.body.classList.add('coastal');
+  $('tour').hidden = false;
+  jobs.dash.title = 'Shore run';
+}
 function store(data) {
   try {
     localStorage.setItem(key, JSON.stringify(data));
@@ -67,7 +82,15 @@ class App {
     $('sound').setAttribute('aria-label', this.sound.on ? 'Mute sound' : 'Enable sound');
   }
   bind() {
+    $('switchTown').onclick = () => {
+      const url = new URL(location.href);
+      url.searchParams.delete('tour');
+      if (classic) url.searchParams.delete('map');
+      else url.searchParams.set('map', 'briar');
+      location.assign(url.href);
+    };
     $('start').onclick = () => this.start();
+    $('tour').onclick = () => this.start(true);
     $('resume').onclick = () => this.show('game');
     $('quit').onclick = () => this.show('title');
     for (let id of ['pause', 'task', 'mini']) $(id).onclick = () => this.show('map');
@@ -122,8 +145,9 @@ class App {
     $('contracts').onpointerleave = () => this.describe(this.sim.job);
     $('bigmap').onclick = (e) => {
       const point = this.map.point(e);
+      if (!point) return;
       this.sim.select('roam');
-      this.sim.pin = point;
+      this.sim.pin = this.sim.geo ? lift(point) : point;
       this.sim.goal = objective(this.sim);
       this.sim.notify('Waypoint set');
       this.show('game');
@@ -150,7 +174,13 @@ class App {
   }
   describe(id) {
     $('description').textContent =
-      jobs[id].description +
+      (id === 'dash' && this.sim.geo
+        ? 'Follow the coast on a ' +
+          (this.sim.runLength / 1000).toFixed(2) +
+          ' km lap. Beat ' +
+          this.sim.runTarget +
+          ' seconds for double pay.'
+        : jobs[id].description) +
       (id === 'dash' && this.sim.best ? ' Best time ' + this.sim.best.toFixed(2) + 's.' : '');
   }
   updateMap() {
@@ -166,9 +196,14 @@ class App {
     this.map.draw(true);
     $('mapTip').textContent = this.sim.heat
       ? 'Lose the patrol to recover.'
-      : 'Tap the map to set a waypoint';
+      : this.sim.tour
+        ? 'Pick a spot to drive yourself'
+        : this.sim.geo
+          ? 'Tap a destination · Drag to pan'
+          : 'Tap the map to set a waypoint';
   }
   show(screen) {
+    if (screen !== 'map' && $('mapPanel').classList.contains('expanded')) this.map.coast.expand(false);
     this.screen = screen;
     this.input.clear();
     this.clearFocus();
@@ -182,7 +217,10 @@ class App {
     $('system').hidden =
       screen === 'game' || screen === 'loading' || screen === 'controls' || screen === 'map';
     for (let n of ['map', 'controls', 'loading']) $(n).hidden = screen !== n;
-    if (screen === 'title' && this.sim) $('start').querySelector('span').textContent = 'Resume';
+    if (screen === 'title' && this.sim) {
+      $('start').querySelector('span').textContent = 'Resume';
+      $('tour').hidden = true;
+    }
     if (screen === 'map') this.updateMap();
     if (screen === 'game') {
       this.last = 0;
@@ -199,7 +237,7 @@ class App {
     $('loading').querySelector('h2').textContent = 'Game paused';
     $('loading').querySelector('.loader').hidden = true;
   }
-  async start() {
+  async start(tour = false) {
     if (this.screen !== 'title') return;
     this.sound.start();
     if (this.sim && this.view) {
@@ -212,7 +250,8 @@ class App {
       const error = await wasm;
       if (error) throw error;
       await document.fonts.ready;
-      this.sim = new Game(save);
+      this.sim = new Game(save, true, classic ? 'briar' : 'groton');
+      if (tour) this.sim.beginTour();
       this.map = new MapView(this.sim);
       for (let i = 0; i < 32; i++) this.sim.step();
       this.view = new View($('game'), this.sim);
@@ -228,10 +267,12 @@ class App {
     }
   }
   buttons() {
+    if (this.screen === 'map' && $('mapPanel').classList.contains('expanded'))
+      return Array.from($('mapTools').querySelectorAll('button:enabled'));
     const selectors = {
-      title: '.titleBtns button,#system button',
+      title: '.titleBtns button,#switchTown,#system button',
       controls: '#devices button,#helpBack',
-      map: '#resume,#contracts button,#recover,#mapHelp,#quit',
+      map: '#resume,#contracts button,#recover,#mapHelp,#quit,#mapTools:not([hidden]) button',
     };
     return this.screen in selectors
       ? Array.from(document.querySelectorAll(selectors[this.screen])).filter(
@@ -256,6 +297,11 @@ class App {
   }
   command(name) {
     if (this.screen === 'loading') return;
+    if (name === 'back' && this.screen === 'map' && $('mapPanel').classList.contains('expanded')) {
+      this.map.coast.expand(false);
+      this.highlight(0);
+      return;
+    }
     if (name === 'menu' || name === 'back') {
       if (this.screen === 'controls') this.show(this.beforeHelp);
       else if (this.screen === 'game') this.show('map');
@@ -294,4 +340,5 @@ class App {
   }
 }
 const app = new App();
+if (!classic && new URLSearchParams(location.search).get('tour') === '1') app.start(true);
 if (import.meta.env.DEV) window.streets = app;

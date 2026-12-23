@@ -2,10 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>Side Streets • Briar Glen</title>
+    <title>Side Streets • Groton Long Point</title>
     <meta
       name="description"
-      content="A physics-driven open-world driving game. Explore Briar Glen on foot or behind the wheel. Play in your browser with a keyboard, gamepad or touch."
+      content="A physics-driven open-world driving game. Explore Groton Long Point on foot or behind the wheel. Play in your browser with a keyboard, gamepad or touch."
     />
     <meta name="theme-color" content="#11171b" />
     <meta
@@ -18,7 +18,7 @@
     <meta property="og:title" content="Side Streets" />
     <meta
       property="og:description"
-      content="Drive, explore and take jobs in the suburbs of Briar Glen."
+      content="Explore Groton Long Point by car or on foot. Follow the coast on Scenic Drive, take a job or set your own route."
     />
     <meta property="og:image" content="https://ericrayanderson.github.io/side-streets/preview.jpg" />
     <link
@@ -72,6 +72,9 @@
       <symbol id="ic-next" viewBox="0 0 24 24">
         <path stroke-width="3" d="m4 5 7 7-7 7m9-14 7 7-7 7" />
       </symbol>
+      <symbol id="ic-road" viewBox="0 0 24 24">
+        <path d="M2 20 7 4m15 16L17 4M12 5v2m0 4v2m0 4v3" />
+      </symbol>
       <symbol id="ic-play" viewBox="0 0 24 24">
         <path fill="currentColor" stroke="none" d="M5 2v20l16-10z" />
       </symbol>
@@ -87,21 +90,25 @@
         />
       </symbol>
     </svg>
-    <canvas id="game" aria-label="Briar Glen 3D game"></canvas>
+    <canvas id="game" aria-label="Groton Long Point 3D game"></canvas>
     <main id="title">
       <div class="keyart"></div>
       <div id="coverCopy">
-        <div class="town"><i></i>BRIAR GLEN <b>★</b> 1994<i></i></div>
+        <div class="town" id="town"><i></i>GROTON LONG POINT <b>★</b> 1994<i></i></div>
         <h1 aria-label="Side Streets"><span>SIDE</span><span>STREETS</span></h1>
         <div class="titleBtns">
           <button class="primary" id="start">
             <svg><use href="#ic-play" /></svg><span>PLAY</span>
             <div class="speedlines"></div>
           </button>
+          <button class="secondary" id="tour" hidden>
+            <svg><use href="#ic-road" /></svg>SCENIC DRIVE
+          </button>
           <button class="secondary" id="help">
             <svg><use href="#ic-pad" /></svg>CONTROLS
           </button>
         </div>
+        <button id="switchTown" class="otherTown">Switch to Briar Glen</button>
       </div>
       <footer>
         <div id="device">
@@ -187,19 +194,52 @@
     <div class="overlay" id="map" hidden>
       <article id="mapPanel" class="panel">
         <div class="row">
-          <h2>Briar Glen</h2>
+          <h2>Groton Long Point</h2>
           <button id="resume" class="back">
             <svg><use href="#ic-play" /></svg>Resume
           </button>
         </div>
         <div class="split">
           <div class="mapInner">
-            <canvas
-              id="bigmap"
-              width="800"
-              height="800"
-              aria-label="Map of Briar Glen. Select a point to set a waypoint."
-            ></canvas>
+            <div class="atlas">
+              <canvas
+                id="bigmap"
+                width="800"
+                height="800"
+                aria-label="Map of Groton Long Point. Select a point to set a waypoint."
+              ></canvas>
+              <div id="mapTools" hidden>
+                <button id="expandMap" aria-label="Expand map" aria-expanded="false" title="Expand map">
+                  <svg><use href="#ic-full" /></svg>
+                </button>
+                <button id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button>
+                <button id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button>
+                <button id="zoomHere" aria-label="Center on player" title="Center on player">
+                  <svg
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <circle cx="12" cy="12" r="7" />
+                    <path d="M12 1v5m0 12v5M1 12h5m12 0h5" />
+                    <circle cx="12" cy="12" r="1.7" />
+                  </svg>
+                </button>
+                <button id="zoomFit" aria-label="Fit whole town" title="Fit whole town">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 5l6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6-12v15" />
+                  </svg>
+                </button>
+              </div>
+            </div>
             <div id="mapTip"></div>
           </div>
           <div id="choices">
@@ -216,7 +256,7 @@
     </div>
     <div class="overlay" id="loading" hidden>
       <div>
-        <h2>Entering Briar Glen</h2>
+        <h2>Entering Groton Long Point</h2>
         <div class="loader"></div>
         <p id="warning"></p>
       </div>

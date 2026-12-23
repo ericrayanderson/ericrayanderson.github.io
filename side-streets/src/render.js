@@ -1,6 +1,9 @@
 import * as T from 'three';
 import R from '@dimforge/rapier3d-compat';
 import { vec, quat, up, down, front, right, distance, clamp, damp, rotate } from './math.js';
+import { drawCoast } from './ground.js';
+import { districtView } from './cottages.js';
+import { skiffModels } from './shore.js';
 import { landscape } from './landscape.js';
 import { daylight, townMaterial, shadowStamp } from './light.js';
 import { furniture } from './furniture.js';
@@ -32,16 +35,22 @@ export class View {
     this.maxPixels = this.software ? 438000 : mobile ? 1120000 : 2120000;
     this.ratio = 1;
     this.resize();
-    this.light = daylight(scene, renderer, mobile || this.software);
+    this.light = daylight(scene, renderer, mobile || this.software, !!sim.geo);
     const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
     const glass = new T.MeshPhongMaterial({
       vertexColors: true,
       transparent: true,
       side: T.DoubleSide,
-      opacity: 0.62,
+      opacity: sim.geo ? 0.431 : 0.62,
       depthWrite: false,
     });
-    this.chunks = landscape(sim, scene, townMaterial());
+    const town = townMaterial(sim);
+    if (sim.geo) {
+      this.wave = drawCoast(sim, scene, town);
+      this.district = districtView(sim, scene, town);
+      this.skiffs = skiffModels(sim, scene, mat);
+    }
+    this.chunks = landscape(sim, scene, town);
     this.sync = furniture(scene, sim, mat, glass);
     this.actor = makeActor(scene, mat);
     this.people = sim.people.map((o) => makeActor(scene, mat, o.color));
@@ -107,7 +116,11 @@ export class View {
     const cockpit = c && !s.rearView && (s.nearCamera || size < 2.4);
     const eye = !c && (s.nearCamera || size < 0.69);
     this.cockpit = cockpit;
-    if (cockpit) cam.position.set(-0.377, 0.575, -0.169).applyQuaternion(c.body.rotation()).add(p);
+    if (cockpit) {
+      if (s.hoodCamera) cam.position.set(-0.231, 0.914, -0.847);
+      else cam.position.set(-0.377, 0.58, -0.236);
+      cam.position.applyQuaternion(c.body.rotation()).add(p);
+    }
     if (eye) cam.position.copy(p).addScaledVector(up, s.sitting ? 0.36 : 0.692);
     if (eye && s.grounded)
       cam.position.y += 0.019 * Math.cos(s.stride * 2) * clamp(s.walkSpeed * 0.4, 0, 1);
@@ -115,7 +128,10 @@ export class View {
     this.lastRide = c;
     this.lastNear = s.nearCamera;
     let fov =
-      (c ? 61 : 57) + (s.nearCamera ? 12 : 0) + Math.max(0, 1.14 - cam.aspect) * 25 + speed * 0.249;
+      (c ? 61 : 57) +
+      (s.nearCamera ? (s.hoodCamera ? 3 : 12) : 0) +
+      Math.max(0, 1.14 - cam.aspect) * 25 +
+      speed * 0.249;
     if (this.camera.fov !== fov) {
       cam.fov = fov;
       cam.updateProjectionMatrix();
@@ -180,7 +196,14 @@ export class View {
       if (hit) stamp(p, 1.13, 1.02, 0, p.y - hit.timeOfImpact);
     }
     for (let o of s.objects) {
-      if (o.removed || o.stowed || o.kind === 'glass' || distance(o.cache, p) > 19) continue;
+      if (
+        o.removed ||
+        o.stowed ||
+        o.kind === 'glass' ||
+        Math.abs(o.cache.x - p.x) > 19 ||
+        distance(o.cache, p) > 19
+      )
+        continue;
       let dims = o.dim;
       stamp(o.cache, dims[0] * 1.58, dims[2] * 1.53, o.yaw, o.cache.y - dims[1] / 2);
     }
@@ -233,11 +256,16 @@ export class View {
         person.limbs[1].elbow.rotation.z = 0.78 + Math.sin(sim.time * 12) * 0.52;
       } else person.limbs[1].elbow.rotation.z = 0;
     }
-    const limit = this.economy ? 46 : this.mobile ? 67 : 87;
+    if (sim.geo) {
+      this.wave(sim.time, p);
+      this.district(p, this.economy, this.mobile);
+      this.skiffs(p);
+    }
+    const limit = this.economy ? (sim.geo ? 59 : 46) : this.mobile ? 67 : 87;
     for (const chunk of this.chunks) {
       const d = distance(p, chunk.center);
       chunk.visible = d < limit;
-      if (chunk.lod) chunk.lod.visible = !chunk.visible && d < 176;
+      if (chunk.lod) chunk.lod.visible = !chunk.visible && d < (sim.geo ? 235 : 176);
     }
     if (this.economy) {
       this.renderer.shadowMap.autoUpdate = false;

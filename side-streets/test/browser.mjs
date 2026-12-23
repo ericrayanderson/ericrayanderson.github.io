@@ -7,6 +7,7 @@ import { chromium, webkit, devices } from 'playwright';
 // the browser's Gamepad API and never touches internal simulation state.
 const browserType = process.env.BROWSER === 'webkit' ? webkit : chromium;
 const fixture = process.env.CONTROLS || 'pad';
+const scenario = process.env.SCENARIO || 'play';
 const remote = process.env.TEST_URL;
 const executablePath = process.env.BROWSER_PATH || undefined;
 const args = browserType === chromium ? ['--enable-unsafe-swiftshader'] : [];
@@ -17,7 +18,7 @@ try {
   if (!url) {
     const file = await readFile(new URL('../dist/index.html', import.meta.url));
     server = createServer((req, res) => {
-      if (req.url !== '/side-streets/') {
+      if (req.url.split('?')[0] !== '/side-streets/') {
         res.writeHead(404);
         res.end();
         return;
@@ -83,67 +84,120 @@ try {
       { timeout: 15000 }
     );
   }
+  if (scenario === 'link') {
+    const direct = new URL(url);
+    direct.searchParams.set('tour', '1');
+    url = direct.href;
+  }
   await page.goto(url, { waitUntil: 'load', timeout: 90000 });
   await page.evaluate(() => document.fonts.ready);
   assert.ok(
     await page.evaluate(() =>
-      getComputedStyle(document.querySelector('.keyart')).backgroundImage.includes('data:image/png')
+      getComputedStyle(document.querySelector('.keyart')).backgroundImage.includes('data:image/webp')
     )
   );
-  if (fixture !== 'pad') {
-    await page.locator('#help').click();
-    await page.locator('#guide').waitFor();
-    await page.locator('#helpBack').click();
-  }
-  await press(0, 'Enter', '#start');
-  await page.locator('#hud').waitFor({ state: 'visible', timeout: 55000 });
-  await waitLabel('Lift');
-  assert.equal(await page.textContent('#jobStep'), 'Pick up the parcel');
-  await press(3, 'e', '#use');
-  await waitLabel('Drop');
-  await press(9, 'Escape', '#pause');
-  await page.locator('#map').waitFor();
-  assert.equal(await page.locator('#contracts button').count(), 6);
-  await press(0, 'Escape', '#resume');
-  await page.locator('#hud').waitFor({ state: 'visible' });
-  if (fixture === 'pad') {
-    await page.evaluate(() => (navigator.getGamepads()[0].axes[1] = -0.82));
-    await waitLabel('Load car');
-    await page.evaluate(() => (navigator.getGamepads()[0].axes[1] = 0));
-  } else if (fixture === 'keys') {
-    await page.keyboard.down('w');
-    await waitLabel('Load car');
-    await page.keyboard.up('w');
-  } else {
-    await press(2, 'f', '#action');
+  if (scenario === 'tour' || scenario === 'link') {
+    if (scenario === 'tour') {
+      if (fixture === 'pad') {
+        await press(13, 'ArrowDown');
+        await press(0, 'Enter');
+      } else if (fixture === 'touch') await page.tap('#tour');
+      else await page.click('#tour');
+    }
+    await page.locator('#hud').waitFor({ state: 'visible', timeout: 55000 });
+    assert.equal(await page.textContent('#jobName'), 'Scenic drive');
     await page.waitForFunction(
-      () =>
-        !document.querySelector('#hints').textContent.includes('Parcel') ||
-        document.querySelector('#use').textContent !== 'Drop'
-    );
-    await page.locator('#pause').tap();
-    await page.locator('[data-job="roam"]').tap();
-    assert.equal(await page.textContent('#jobName'), 'Free roam');
-  }
-  if (fixture !== 'touch') {
-    await press(3, 'e', '#use');
-    await waitLabel('Drive');
-    await press(3, 'e', '#use');
-    await page.locator('#speed').waitFor();
-    assert.equal(await page.textContent('#jobStep'), 'Bring it to Lucky Mart');
-    await press(5, 'c', '#cam');
-    if (fixture === 'pad') await padButton(7, true);
-    else await page.keyboard.down('w');
-    await page.waitForFunction(
-      () => Number(document.querySelector('#speed strong').textContent) > 4,
+      () => Number(document.querySelector('#speed strong').textContent) > 7,
       null,
-      { timeout: 15000 }
+      { timeout: 30000 }
     );
-    if (fixture === 'pad') await padButton(7, false);
-    else await page.keyboard.up('w');
+    assert.equal(await page.textContent('#street'), 'East Shore Ave');
+    await press(5, 'c', '#cam');
+    await press(9, 'Escape', '#pause');
+    await page.locator('#map').waitFor();
+    await press(0, 'Escape', '#resume');
+    await page.locator('#hud').waitFor();
+    assert.equal(await page.textContent('#jobName'), 'Scenic drive');
+    await press(3, 'e', '#use');
+    await waitLabel('Exit');
+    assert.equal(await page.textContent('#jobName'), 'Free roam');
+  } else {
+    if (scenario === 'classic') {
+      await page.locator('#switchTown').click();
+      await page.waitForURL('**/*?map=briar');
+      await page.waitForFunction(() => document.title.includes('Briar Glen'));
+      assert.ok(await page.locator('#tour').isHidden());
+    }
+    if (fixture !== 'pad') {
+      await page.locator('#help').click();
+      await page.locator('#guide').waitFor();
+      await page.locator('#helpBack').click();
+    }
+    await press(0, 'Enter', '#start');
+    await page.locator('#hud').waitFor({ state: 'visible', timeout: 55000 });
+    await waitLabel('Lift');
+    assert.equal(await page.textContent('#jobStep'), 'Pick up the parcel');
+    await press(3, 'e', '#use');
+    await waitLabel('Drop');
+    await press(9, 'Escape', '#pause');
+    await page.locator('#map').waitFor();
+    assert.equal(await page.locator('#contracts button').count(), 6);
+    await press(0, 'Escape', '#resume');
+    await page.locator('#hud').waitFor({ state: 'visible' });
+    if (fixture === 'pad') {
+      await page.evaluate(() => (navigator.getGamepads()[0].axes[1] = -0.82));
+      await waitLabel('Load car');
+      await page.evaluate(() => (navigator.getGamepads()[0].axes[1] = 0));
+    } else if (fixture === 'keys') {
+      await page.keyboard.down('w');
+      await waitLabel('Load car');
+      await page.keyboard.up('w');
+    } else {
+      await press(2, 'f', '#action');
+      await page.waitForFunction(
+        () =>
+          !document.querySelector('#hints').textContent.includes('Parcel') ||
+          document.querySelector('#use').textContent !== 'Drop'
+      );
+      await page.locator('#pause').tap();
+      await page.locator('[data-job="roam"]').tap();
+      assert.equal(await page.textContent('#jobName'), 'Free roam');
+      if (scenario !== 'classic') {
+        await page.tap('#pause');
+        await page.tap('#zoomIn');
+        await page.tap('#zoomHere');
+        await page.tap('#expandMap');
+        assert.equal(await page.getAttribute('#expandMap', 'aria-expanded'), 'true');
+        await page.tap('#zoomOut');
+        await page.tap('#zoomFit');
+        await page.locator('#bigmap').tap();
+        await page.locator('#hud').waitFor();
+        assert.equal(await page.textContent('#jobStep'), 'Your waypoint');
+        await page.tap('#pause');
+        assert.equal(await page.getAttribute('#expandMap', 'aria-expanded'), 'false');
+        await page.tap('#resume');
+      }
+    }
+    if (fixture !== 'touch') {
+      await press(3, 'e', '#use');
+      await waitLabel('Drive');
+      await press(3, 'e', '#use');
+      await page.locator('#speed').waitFor();
+      assert.equal(await page.textContent('#jobStep'), 'Bring it to Lucky Mart');
+      await press(5, 'c', '#cam');
+      if (fixture === 'pad') await padButton(7, true);
+      else await page.keyboard.down('w');
+      await page.waitForFunction(
+        () => Number(document.querySelector('#speed strong').textContent) > 4,
+        null,
+        { timeout: 15000 }
+      );
+      if (fixture === 'pad') await padButton(7, false);
+      else await page.keyboard.up('w');
+    }
   }
   assert.deepEqual(errors, []);
-  console.log('Passed', browserType.name(), fixture, url);
+  console.log('Passed', browserType.name(), fixture, scenario, url);
 } finally {
   if (server) server.close();
   await browser.close();

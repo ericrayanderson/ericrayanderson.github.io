@@ -1,3 +1,5 @@
+import { shoreDetail } from './shore.js';
+import { cedarDetail } from './cedar.js';
 import { v, roads, random, local } from './math.js';
 import { Model, axis, signboard, shade } from './model.js';
 
@@ -113,6 +115,10 @@ function applyDetail(m, scene, entry, rnd) {
   const pt = local(p, yaw);
   m.at(p, yaw);
   switch (kind) {
+    default:
+      cedarDetail(m, entry, rnd, false);
+      shoreDetail(m, entry, rnd, false);
+      break;
     case 'box':
       m.box(color, 0, 0, 0, ...d);
       break;
@@ -279,6 +285,10 @@ function distantTown(m, e) {
   const { kind, p, d, w, h, color, yaw } = e;
   m.at(p, yaw);
   switch (kind) {
+    default:
+      cedarDetail(m, e, null, true);
+      shoreDetail(m, e, null, true);
+      break;
     case 'box':
       if (
         (d[1] > 0.76 && d[0] > 0.24 && d[2] > 0.08) ||
@@ -351,6 +361,7 @@ export function landscape(sim, scene, material) {
     model.center = v(x * 34 + 17, 1, z * 34 + 17);
     chunks.push(model);
   }
+  if (sim.geo) return chunks;
   const ground = new Model();
   ground.box(0x85914d, 0, -0.065, 0, 390, 0.126, 390);
   for (let t of roads) {

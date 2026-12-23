@@ -43,7 +43,7 @@ export class SceneData {
   }
   materialAt(c, p) {
     const m = this.surfaces.get(c.handle);
-    if (m === 'ground') return street(p) ? 'road' : 'grass';
+    if (m === 'ground') return this.groundAt?.(p) ?? (street(p) ? 'road' : 'grass');
     return m || 'stone';
   }
   art(kind, p, yaw = 0, opts = {}) {

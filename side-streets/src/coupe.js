@@ -284,11 +284,14 @@ export function carModels(scene, sim, mat) {
     transparent: true,
     opacity: 0.533,
   });
-  const plate = new T.MeshBasicMaterial({ map: labelTexture('BRR • 94', 0x283341, ivory, 2.45, 128) });
+  const plate = new T.MeshBasicMaterial({
+    map: labelTexture(sim.geo ? 'GLP • 94' : 'BRR • 94', 0x283341, ivory, 2.45, 128),
+  });
   const red = new T.MeshBasicMaterial({ color: 0xff3434 });
   const blue = new T.MeshBasicMaterial({ color: 0x298cff });
   const lit = new T.MeshBasicMaterial({ color: 0xfff4c5 });
-  const cars = sim.cars.map((c) => {
+  const cars = new Map();
+  function buildCar(c) {
     const isCop = c.role === 'cop';
     const [paint, trim, glass, decal] = isCop ? patrol : civil;
     const mount = group(scene);
@@ -307,7 +310,11 @@ export function carModels(scene, sim, mat) {
     mesh(shell, trim, mat);
     mesh(shell, decal, mat);
     const windows = mesh(shell, glass, windowMat, 0, 0, 0, false);
-    const cabin = interior(shell);
+    let dash;
+    const cabin = (inside, car) => {
+      if (inside) dash ??= interior(shell);
+      dash?.(inside, car);
+    };
     const driver = mesh(shell, otherDriver, mat);
     mesh(shell, new T.PlaneGeometry(0.347, 0.143), plate, 0, -0.199, 2.46, false);
     const brake = group(shell),
@@ -369,7 +376,7 @@ export function carModels(scene, sim, mat) {
       cabin,
       driver,
     };
-  });
+  }
   const beam = new T.SpotLight(0xffecba, 850, 33, 0.47, 0.57, 1.25);
   scene.add(beam);
   scene.add(beam.target);
@@ -379,29 +386,30 @@ export function carModels(scene, sim, mat) {
   return function sync(p, cockpit, economy) {
     beam.visible = false;
     siren.visible = false;
-    for (const {
-      mount,
-      distant,
-      shell,
-      c,
-      paintMat,
-      brake,
-      head,
-      back,
-      police,
-      mounts,
-      door,
-      deck,
-      windows,
-      cabin,
-      driver,
-    } of cars) {
-      const at = c.body.translation();
-      const d = distance(at, p);
+    for (const c of sim.cars) {
+      const at = c.body.translation(),
+        d = distance(at, p);
       if (c.inactive || d > 112) {
-        mount.visible = false;
+        if (cars.has(c)) cars.get(c).mount.visible = false;
         continue;
       }
+      if (!cars.has(c)) cars.set(c, buildCar(c));
+      const {
+        mount,
+        distant,
+        shell,
+        paintMat,
+        brake,
+        head,
+        back,
+        police,
+        mounts,
+        door,
+        deck,
+        windows,
+        cabin,
+        driver,
+      } = cars.get(c);
       mount.visible = true;
       mount.position.copy(at);
       mount.quaternion.copy(c.body.rotation());

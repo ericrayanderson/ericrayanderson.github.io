@@ -7,6 +7,8 @@ export const props = {
   case: ['Cash case', [0.62, 0.25, 0.44], 7, 0.15],
   crate: ['Timber crate', [0.95, 0.92, 0.95], 24, 0.1],
   bin: ['Wheelie bin', [0.65, 1.08, 0.76], 13, 0.24],
+  cushion: ['Cushion', [0.481, 0.194, 0.432], 0.83, 0.09],
+  tv: ['Television', [1.064, 0.851, 0.611], 32, 0.08],
   soda: ['Soda can', [0.092, 0.19, 0.092], 0.36, 0.31],
   can: ['Paint tin', [0.3, 0.37, 0.3], 5, 0.21],
   pot: ['Planter', [0.44, 0.53, 0.44], 7, 0.08],
@@ -14,6 +16,7 @@ export const props = {
   cooler: ['Cooler', [0.65, 0.42, 0.4], 6, 0.16],
   chair: ['Chair', [0.55, 0.98, 0.56], 6, 0.2],
   stool: ['Stool', [0.48, 0.51, 0.48], 4, 0.18],
+  patio: ['Patio table', [1.38, 0.75, 1.38], 18, 0.16],
   table: ['Table', [1.54, 0.82, 0.91], 29, 0.08],
   bench: ['Picnic bench', [2.3, 0.52, 0.57], 48, 0.13],
   sofa: ['Sofa', [2.15, 0.92, 0.85], 76, 0.08],
@@ -21,6 +24,8 @@ export const props = {
   barrel: ['Barrel', [0.68, 0.97, 0.68], 27, 0.25],
   plank: ['Plank', [2.6, 0.12, 0.4], 11, 0.26],
   mailbox: ['Mailbox', [0.45, 1.27, 0.63], 19, 0.13, 180],
+  flag: ['Flagpole', [0.111, 5.81, 0.111], 36, 0.12, 736],
+  crossing: ['Crosswalk sign', [0.347, 1.273, 0.12], 11, 0.16, 92],
   sign: ['Stop sign', [0.84, 2.95, 0.11], 32, 0.05, 520],
   hydrant: ['Hydrant', [0.42, 0.92, 0.42], 93, 0.12, 1720],
   fence: ['Fence panel', [3, 1.22, 0.12], 32, 0.09, 420],
@@ -28,7 +33,7 @@ export const props = {
   pump: ['Fuel pump', [1.08, 2.12, 0.78], 160, 0.03, 3000],
 };
 const piece = (dim, offset = [0, 0, 0], weight = 1) => ({ dim, offset, weight });
-export function shapes(kind, d) {
+export function shapes(kind, d, streetName) {
   switch (kind) {
     case 'bin':
       return [
@@ -45,7 +50,12 @@ export function shapes(kind, d) {
       ];
     case 'sign':
       return [
-        piece([0.08, 2.53, 0.08], [0, -0.21, 0], 0.7),
+        piece(
+          [0.08, streetName ? 3.22 : 2.53, 0.08],
+          [0, streetName ? 0.135 : -0.21, 0],
+          streetName ? 0.61 : 0.7
+        ),
+        ...(streetName ? [piece([1.946, 0.31, 0.074], [0, 1.724, 0], 0.09)] : []),
         piece([0.81, 0.81, 0.075], [0, 1.07, 0], 0.3),
       ];
     case 'chair': {
@@ -57,6 +67,15 @@ export function shapes(kind, d) {
         for (let z of [-0.209, 0.209]) out.push(piece([0.071, 0.424, 0.074], [x, -0.276, z], 0.08));
       return out;
     }
+    case 'patio':
+      return [
+        piece([1.38, 0.05, 1.38], [0, 0.35, 0], 0.59),
+        piece([0.085, 0.65, 0.085], [0, 0, 0], 0.17),
+        ...[-1, 1].flatMap((k) => [
+          piece([0.064, 0.36, 0.064], [k * 0.42, -0.19, 0], 0.06),
+          piece([0.064, 0.36, 0.064], [0, -0.19, k * 0.42], 0.06),
+        ]),
+      ];
     case 'table':
     case 'bench': {
       const [w, h, l] = d;
@@ -91,15 +110,16 @@ export function newProp(sim, kind, base, yaw = 0, extra = {}) {
   );
   const obj = { type: 'prop', name, kind, body, dim, mass, limit, home: p.clone(), yaw, ...extra };
   body.userData = obj;
-  const parts = shapes(kind, dim);
+  const parts = shapes(kind, dim, extra.streetName);
   for (let {
     dim: [w, h, d],
     offset,
     weight,
   } of parts) {
     let col;
-    if (kind === 'ball') col = R.ColliderDesc.ball(w / 2);
-    else if (['barrel', 'can', 'soda', 'pot', 'tire', 'stool', 'hydrant'].includes(kind))
+    if (kind === 'patio' && w > 1) col = R.ColliderDesc.cylinder(h / 2, w / 2);
+    else if (kind === 'ball') col = R.ColliderDesc.ball(w / 2);
+    else if (['barrel', 'can', 'soda', 'pot', 'tire', 'stool', 'hydrant', 'flag'].includes(kind))
       col = R.ColliderDesc.cylinder(h / 2, w / 2);
     else {
       const bevel = Math.min(w, h, d, 0.32) * 0.095;
@@ -140,7 +160,8 @@ export function makeDoor(
   const obj = {
     type: 'door',
     kind,
-    name: kind === 'fridge' ? 'Fridge' : garage ? 'Garage' : 'Door',
+    name:
+      kind === 'slider' ? 'Sliding door' : kind === 'fridge' ? 'Fridge' : garage ? 'Garage' : 'Door',
     body,
     home: p,
     base,
@@ -157,20 +178,35 @@ export function makeDoor(
     .setFriction(0.5);
   sim.world.createCollider(c, body);
   if (!garage) {
-    const hinge = shift(p, -width / 2, 0, 0, yaw);
+    const sliding = kind === 'slider';
+    const hinge = sliding ? p : shift(p, -width / 2, 0, 0, yaw);
     const fixed = sim.world.createRigidBody(
       R.RigidBodyDesc.fixed().setTranslation(hinge.x, hinge.y, hinge.z).setRotation(rotate(yaw))
     );
     const joint = sim.world.createImpulseJoint(
-      R.JointData.revolute(v(), v(-width / 2, 0, 0), up),
+      sliding
+        ? R.JointData.prismatic(v(), v(), v(1, 0, 0))
+        : R.JointData.revolute(v(), v(-width / 2, 0, 0), up),
       fixed,
       body,
       false
     );
-    if (kind === 'fridge') joint.setLimits(-1.83, 0.016);
+    if (sliding) {
+      joint.setLimits(-width + 0.063, 0.008);
+      (sim.parts ??= []).push({
+        type: 'part',
+        owner: obj,
+        kind: 'glass',
+        body,
+        home: p,
+        dim: [width - 0.08, height - 0.092, 0.031],
+        plain: true,
+      });
+    } else if (kind === 'fridge') joint.setLimits(-1.83, 0.016);
     else joint.setLimits(-0.05, 1.72);
     joint.configureMotorPosition(0, 65, 13);
     obj.joint = joint;
+    obj.anchorBody = fixed;
     body.sleep();
   }
   sim.doors.push(obj);
@@ -179,7 +215,8 @@ export function makeDoor(
 export function toggleDoor(sim, obj) {
   obj.open = !obj.open;
   if (obj.joint) {
-    obj.joint.configureMotorPosition(obj.open ? (obj.kind === 'fridge' ? -1.66 : 1.61) : 0, 48, 12);
+    const target = obj.kind === 'slider' ? -obj.width + 0.065 : obj.kind === 'fridge' ? -1.66 : 1.61;
+    obj.joint.configureMotorPosition(obj.open ? target : 0, 48, 12);
     obj.body.wakeUp();
   }
   sim.sfx('latch');

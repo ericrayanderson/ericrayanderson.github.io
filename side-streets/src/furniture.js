@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { v, distance, vec } from './math.js';
-import { Model, axis, shade } from './model.js';
+import { Model, axis, shade, labelTexture } from './model.js';
 const black = 0x20232f,
   iron = 0x646877,
   wood = 0xa36243,
@@ -117,6 +117,16 @@ export function propModel(obj) {
       for (let side of [-1, 1]) b(black, side * 0.319, 0.015, 0, 0.043, 0.074, 0.192);
       break;
     case 'chair':
+      if (obj.color) {
+        b(obj.color, 0, -0.027, 0, 0.526, 0.067, 0.54);
+        b(obj.color, 0, 0.224, -0.228, 0.516, 0.497, 0.051);
+        for (let k of [-1, 1]) {
+          b(black, k * 0.244, 0.232, -0.234, 0.031, 0.51, 0.039);
+          b(black, k * 0.259, 0.166, 0, 0.035, 0.044, 0.51);
+          for (let j of [-1, 1]) b(black, k * 0.237, -0.157, j * 0.222, 0.035, 0.654, 0.037);
+        }
+        break;
+      }
       b(0xac6c44, 0, -0.028, 0, 0.53, 0.09, 0.54);
       for (let x of [-0.217, 0.217])
         for (let z of [-0.209, 0.209])
@@ -147,12 +157,37 @@ export function propModel(obj) {
       }
       break;
     }
+    case 'tv':
+      b(0x2d3035, 0, 0.016, 0, 1.064, 0.789, 0.611);
+      b(0x151a21, 0, -0.388, 0, 1.024, 0.076, 0.563);
+      b(0x101216, -0.066, 0.022, 0.307, 0.849, 0.672, 0.044);
+      b(0x29363d, -0.066, 0.023, 0.331, 0.797, 0.616, 0.011);
+      for (let i = 0; i < 13; i++) b(0x15171d, 0.438, 0.291 - i * 0.021, 0.315, 0.118, 0.01, 0.027);
+      for (let y of [-0.075, -0.183]) t(iron, 0.441, y, 0.334, 0.042, 0.045, 9, rx);
+      b(0x90a881, 0.446, -0.294, 0.322, 0.04, 0.024, 0.011);
+      break;
+    case 'cushion': {
+      const fabric = obj.color ?? 0xd5b07f;
+      m.blob(fabric, 0, 0, 0, w * 0.565, h * 0.54, d * 0.55, axis(0.018, 0.01, 0), 1);
+      b(fabric, 0, 0, 0, w * 0.912, h * 0.727, d * 0.901);
+      b(shade(fabric, 0.84), 0, 0, 0, w * 0.925, 0.013, d * 0.919);
+      break;
+    }
     case 'sofa':
-      b(0x7e4741, 0, -0.237, 0, 2.15, 0.33, 0.85);
+      b(obj.color ? shade(obj.color, 0.79) : 0x7e4741, 0, -0.237, 0, 2.15, 0.33, 0.85);
       for (let s of [-1, 1]) {
-        b(0xb36c54, s * 0.484, -0.042, 0.072, 0.93, 0.201, 0.68);
-        b(0x9a5b4e, s * 0.49, 0.23, -0.317, 0.974, 0.46, 0.185, axis(-0.107));
-        b(0xa26152, s * 0.988, 0.008, 0, 0.177, 0.367, 0.85);
+        b(obj.color || 0xb36c54, s * 0.484, -0.042, 0.072, 0.93, 0.201, 0.68);
+        b(
+          obj.color ? shade(obj.color, 0.96) : 0x9a5b4e,
+          s * 0.49,
+          0.23,
+          -0.317,
+          0.974,
+          0.46,
+          0.185,
+          axis(-0.107)
+        );
+        b(obj.color ? shade(obj.color, 0.93) : 0xa26152, s * 0.988, 0.008, 0, 0.177, 0.367, 0.85);
       }
       break;
     case 'tire':
@@ -178,7 +213,58 @@ export function propModel(obj) {
       b(0xed4235, 0.204, 0.53, 0.068, 0.021, 0.274, 0.022);
       b(0xef4236, 0.204, 0.651, 0.145, 0.031, 0.092, 0.153);
       break;
+    case 'crossing':
+      b(0x30342d, 0, -0.599, 0, 0.411, 0.071, 0.453);
+      b(0xd8dc3c, 0, 0.002, 0, 0.326, 1.26, 0.085);
+      b(white, 0, 0.076, 0, 0.267, 0.818, 0.092);
+      for (let k of [-1, 1]) {
+        const z = k * 0.054;
+        b(0x2c3a37, 0, 0.112, z, 0.056, 0.168, 0.018, axis(0, 0, -0.21));
+        m.blob(0x26312f, 0.037, 0.239, z, 0.044, 0.044, 0.015);
+        for (let sign of [-1, 1]) {
+          b(0x273232, sign * 0.045, -0.045, z, 0.033, 0.182, 0.013, axis(0, 0, sign * 0.472));
+          b(0x283131, sign * 0.061, 0.11, z, 0.028, 0.132, 0.013, axis(0, 0, sign * 0.846));
+        }
+        b(0xc03b2b, 0, 0.38, z, 0.184, 0.072, 0.018);
+      }
+      break;
+    case 'flag': {
+      t(white, 0, 0, 0, 0.058, 5.805, 7, undefined, 0.63);
+      t(iron, 0, -2.701, 0, 0.084, 0.413, 8);
+      m.blob(0xd7ac55, 0, 2.901, 0, 0.086);
+      // A segmented cloth with a blue canton. The same breeze moves all
+      // the vertices at a given point on either face, including the stars.
+      const red = 0xb3333e,
+        blue = 0x213659;
+      const point = (x, y, z = 0) => [0.042 + x, 2.805 - y * 0.079 - 0.112 * x, z];
+      for (let row = 0; row < 13; row++)
+        for (let i = 0; i < 20; i++) {
+          const c = row < 7 && i < 8 ? blue : row % 2 ? white : red;
+          const lo = 0.097 * i,
+            hi = lo + 0.097;
+          m.face(c, point(lo, row), point(lo, row + 1), point(hi, row + 1), point(hi, row));
+        }
+      for (let row = 0; row < 9; row++)
+        for (let j = 0; j < 6 - (row % 2); j++) {
+          const x = 0.067 + 0.063 * (row % 2) + j * 0.128,
+            y = 0.445 + row * 0.759;
+          for (let z of [-0.0035, 0.0035])
+            m.face(
+              white,
+              point(x - 0.017, y, z),
+              point(x, y - 0.236, z),
+              point(x + 0.017, y, z),
+              point(x, y + 0.236, z)
+            );
+        }
+      break;
+    }
     case 'sign':
+      if (obj.streetName) {
+        b(0x737a7c, 0, 1.509, -0.068, 0.063, 0.497, 0.062);
+        b(white, 0, 1.724, 0, 1.946, 0.31, 0.074);
+        b(0x196548, 0, 1.724, 0, 1.916, 0.281, 0.081);
+      }
       t(0x737a7c, 0, -0.217, 0, 0.045, 2.52, 6);
       t(white, 0, 1.065, 0, 0.44, 0.072, 8, axis(Math.PI / 2, Math.PI / 8));
       t(0xcf3832, 0, 1.065, 0.031, 0.404, 0.036, 8, axis(Math.PI / 2, Math.PI / 8));
@@ -210,6 +296,16 @@ export function propModel(obj) {
       t(iron, 0, 0.437, 0, 0.064, 0.071, 6);
       break;
     case 'fence':
+      if (obj.color) {
+        for (const y of [-0.294, 0.272]) b(0xd6d0b9, 0, y, -0.031, 3, 0.087, 0.067);
+        for (let i = 0; i < 14; i++) {
+          const x = (i - 6.5) * 0.216,
+            ht = 0.81 + (0.151 * Math.abs(x)) / 1.41;
+          b(obj.color, x, ht / 2 - h / 2, 0.033, 0.145, ht, 0.062);
+          b(obj.color, x, ht - h / 2, 0.034, 0.105, 0.105, 0.061, axis(0, 0, 0.785));
+        }
+        break;
+      }
       for (let y of [-0.361, 0.326]) b(0x996748, 0, y, -0.033, 3, 0.113, 0.074);
       for (let i = 0; i < 14; i++) {
         let x = i * 0.212 - 1.378;
@@ -217,8 +313,23 @@ export function propModel(obj) {
         b(0xd9ac74, x, 0.543, 0.032, 0.135, 0.135, 0.065, axis(0, 0, 0.785));
       }
       break;
+    case 'patio':
+      t(0xb3c8c5, 0, 0.35, 0, 0.688, 0.045, 24);
+      m.ring(iron, 0, 0.35, 0, 0.68, 0.023, rx, 24);
+      t(iron, 0, 0.012, 0, 0.053, 0.643, 8);
+      for (let k of [-1, 1])
+        for (let [x, z] of [
+          [k * 0.42, 0],
+          [0, k * 0.42],
+        ]) {
+          m.rod(iron, [x, -0.37, z], [x, -0.021, z], 0.031, 6);
+          m.rod(iron, [x, -0.02, z], [0, 0.218, 0], 0.033, 6);
+        }
+      t(iron, 0, 0.373, 0, 0.049, 0.017, 8);
+      break;
     case 'glass': {
       b(0x74a8b8, 0, 0, 0, w, h, d);
+      if (obj.plain) break;
       b(0xd7eee1, 0, 0, 0, 0.05, h, d + 0.024);
       b(0xd7eee1, 0, 0, 0, w, 0.047, d + 0.026);
       break;
@@ -243,7 +354,19 @@ function makeDoorModel(o) {
   const m = new Model(),
     w = o.width,
     h = o.height;
-  if (o.kind === 'fridge') {
+  if (o.wreath) {
+    m.ring(0x37583a, 0, 0.407, 0.132, 0.204, 0.061, undefined, 16);
+    m.box(0xcb3e2d, 0, 0.211, 0.173, 0.12, 0.127, 0.076);
+  }
+  if (o.kind === 'slider') {
+    for (const side of [-1, 1]) {
+      m.box(0x4a3932, side * (w / 2 - 0.031), 0, 0, 0.062, h, 0.089);
+      m.box(0x4a3932, 0, side * (h / 2 - 0.038), 0, w, 0.076, 0.081);
+      m.box(0x3c3430, w / 2 - 0.131, -0.08, side * 0.109, 0.037, 0.312, 0.043);
+      for (const k of [-1, 1])
+        m.box(0x54433c, w / 2 - 0.081, k * 0.145 - 0.08, side * 0.085, 0.133, 0.03, 0.067);
+    }
+  } else if (o.kind === 'fridge') {
     m.box(0xe8e6d9, 0, 0, 0, w, h, 0.141);
     m.box(0x63686f, 0, 0.432, 0.075, w, 0.031, 0.021);
     m.box(0x85888c, 0.53, 0.074, 0.127, 0.052, 0.52, 0.088);
@@ -252,8 +375,9 @@ function makeDoorModel(o) {
     m.box(0xe8bc69, 0.014, -0.048, 0.082, 0.23, 0.346, 0.018, axis(0, 0, 0.11));
     m.tube(0xc04b3b, -0.014, 0.092, 0.092, 0.044, 0.021, 8, rx);
   } else if (o.garage) {
-    m.box(0xd3cabb, 0, 0, 0, w, h, 0.12);
-    for (let i = 0; i < 7; i++) m.box(0x9b9184, 0, h * (i / 7 - 0.48), 0, w, 0.035, 0.149);
+    m.box(o.color || 0xd3cabb, 0, 0, 0, w, h, 0.12);
+    for (let i = 0; i < 7; i++)
+      m.box(o.color ? shade(o.color, 0.78) : 0x9b9184, 0, h * (i / 7 - 0.48), 0, w, 0.035, 0.149);
     for (let side of [-1, 1]) {
       m.box(black, 0, -h * 0.31, side * 0.078, 0.51, 0.063, 0.043);
       for (let i = -2; i <= 2; i++)
@@ -280,53 +404,184 @@ function makeDoorModel(o) {
   }
   return m;
 }
-export function furniture(scene, sim, material, glass) {
-  const lookup = new Map();
-  for (let o of [...sim.objects, ...sim.doors, ...sim.parts]) {
-    const key = [o.kind, o.dim, o.width, o.color].join('/');
-    if (!lookup.has(key)) lookup.set(key, []);
-    lookup.get(key).push(o);
+// A little local forecast on the upstairs set. Only redraw while it can be
+// seen. The screen travels with the cabinet if you knock it off the stand.
+function forecast(scene) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 320;
+  canvas.height = 240;
+  const ctx = canvas.getContext('2d'),
+    map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  const panel = new T.Mesh(
+    new T.PlaneGeometry(0.781, 0.601).translate(-0.066, 0.023, 0.339),
+    new T.MeshBasicMaterial({ map })
+  );
+  panel.matrixAutoUpdate = false;
+  scene.add(panel);
+  let last = -1;
+  function update(set, time, viewer) {
+    panel.visible = !!(set.on && !set.removed && distance(set.cache, viewer) < 26);
+    if (!panel.visible) return;
+    panel.matrix.copy(set.pose);
+    panel.matrixWorldNeedsUpdate = true;
+    if (time - last < 0.14) return;
+    last = time;
+    const grad = ctx.createLinearGradient(0, 0, 0, 240);
+    grad.addColorStop(0, '#28588d');
+    grad.addColorStop(1, '#121849');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 320, 240);
+    ctx.fillStyle = '#ffa742';
+    ctx.fillRect(0, 54, 320, 4);
+    const stamp = (x, y, text, n, c) => {
+      ctx.font = 'italic 900 ' + n + 'px "Barlow Condensed", sans-serif';
+      ctx.fillStyle = '#0f1931';
+      ctx.fillText(text, x + 2, y + 2);
+      ctx.fillStyle = c;
+      ctx.fillText(text, x, y);
+    };
+    stamp(14, 41, 'SOUND WEATHER', 35, '#fff');
+    stamp(278, 43, '8', 45, '#ffb453');
+    ctx.fillStyle = '#f9c752';
+    ctx.beginPath();
+    ctx.arc(82, 121, 33, 0, 6.284);
+    ctx.fill();
+    for (let j = 0; j < 12; j++) {
+      ctx.save();
+      ctx.translate(82, 121);
+      ctx.rotate(time * 0.14 + (Math.PI * j) / 6);
+      ctx.fillRect(-2, -49, 4, 11);
+      ctx.restore();
+    }
+    stamp(154, 154, '78°', 85, '#fff');
+    stamp(25, 196, 'SOUTHWEST   8 KT', 28, '#ffd989');
+    ctx.fillStyle = '#139292';
+    ctx.fillRect(0, 207, 320, 33);
+    stamp(37, 232, 'GROTON LONG POINT', 24, '#fff');
+    ctx.fillStyle = '#16134730';
+    for (let row = 0; row < 240; row += 3) ctx.fillRect(0, row, 320, 1);
+    map.needsUpdate = true;
   }
-  const pools = [];
-  for (let list of lookup.values()) {
-    const o = list[0];
-    const model = o.type === 'door' ? makeDoorModel(o) : propModel(o);
-    const batch = new T.InstancedMesh(
-      model.geometry(),
-      o.kind === 'glass' ? glass : material,
-      list.length
-    );
-    batch.castShadow = o.kind !== 'glass';
-    batch.receiveShadow = true;
-    batch.frustumCulled = false;
-    batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
-    scene.add(batch);
-    pools.push({
-      list,
-      batch,
-      max:
-        o.kind === 'ball'
-          ? 33
-          : o.kind === 'fence' || o.type === 'door'
-            ? 110
-            : o.kind === 'sign'
-              ? 96
-              : 63,
-    });
-    for (let obj of list) {
-      obj.pose = new T.Matrix4();
-      obj.stationary = false;
-      obj.cache = vec(obj.home);
+  return update;
+}
+
+export function furniture(scene, sim, material, glass) {
+  const television = sim.tv ? forecast(scene) : null;
+  const pools = new Map();
+  const wind = { value: 0 };
+  const cloth = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+  cloth.onBeforeCompile = (shader) => {
+    shader.uniforms.clock = wind;
+    shader.vertexShader =
+      'uniform float clock;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+      #include <begin_vertex>
+      if(position.y>1.51 && position.x>.04){
+        float wave=position.x*4.5-clock*3.2+position.y*.7;
+        transformed.z+=position.x*(sin(wave)*.115+.042*sin(wave*1.64));
+        transformed.y+=position.x*.042*sin(wave*.8);
+      }`
+      );
+  };
+  // Both faces follow the same rigid body as the stop sign, even after an
+  // impact. Reuse the lettering whenever another road meets the same street.
+  const labels = new Map(),
+    signs = [],
+    plane = new T.PlaneGeometry(1.908, 0.274);
+  function streetSign(obj) {
+    if (!labels.has(obj.streetName)) {
+      const map = labelTexture(obj.streetName.toUpperCase(), white, 0x14573f, 6.96, 512);
+      labels.set(obj.streetName, new T.MeshBasicMaterial({ map }));
+    }
+    const sign = new T.Group();
+    sign.matrixAutoUpdate = false;
+    for (const side of [-1, 1]) {
+      const face = new T.Mesh(plane, labels.get(obj.streetName));
+      face.position.set(0, 1.724, side * 0.044);
+      if (side < 0) face.rotation.y = Math.PI;
+      sign.add(face);
+    }
+    scene.add(sign);
+    signs.push(sign);
+    return sign;
+  }
+  let revision = -1;
+  function refresh() {
+    revision = sim.revision ?? 0;
+    for (const { list } of pools.values()) list.length = 0;
+    for (const obj of [...sim.objects, ...sim.doors, ...(sim.parts || [])]) {
+      const key = [
+        obj.kind,
+        obj.dim,
+        obj.width,
+        obj.height,
+        obj.color,
+        obj.plain,
+        !!obj.streetName,
+        !!obj.wreath,
+      ].join('/');
+      if (!pools.has(key)) {
+        const max =
+          obj.kind === 'ball'
+            ? 33
+            : obj.kind === 'fence' || obj.type === 'door'
+              ? 110
+              : obj.kind === 'sign' || obj.kind === 'flag'
+                ? 100
+                : 63;
+        pools.set(key, { list: [], batch: null, max });
+      }
+      pools.get(key).list.push(obj);
+      if (!obj.pose) {
+        obj.pose = new T.Matrix4();
+        obj.stationary = false;
+        obj.cache = vec(obj.home);
+      }
+    }
+    for (const pool of pools.values()) {
+      const { list, batch } = pool;
+      if (!list.length || (batch && batch.instanceMatrix.count >= list.length)) continue;
+      const o = list[0];
+      const geometry =
+        batch?.geometry || (o.type === 'door' ? makeDoorModel(o) : propModel(o)).geometry();
+      if (batch) {
+        scene.remove(batch);
+        batch.dispose();
+      }
+      const max = Math.max(4, 2 ** Math.ceil(Math.log2(list.length)));
+      const mesh = new T.InstancedMesh(
+        geometry,
+        o.kind === 'glass' ? glass : o.kind === 'flag' ? cloth : material,
+        max
+      );
+      mesh.castShadow = o.kind !== 'glass';
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      pool.batch = mesh;
+      scene.add(mesh);
     }
   }
+  refresh();
   const scale = v(),
     rot = new T.Quaternion();
   return function sync(p, frustum, economy) {
+    wind.value = sim.time;
+    if ((sim.revision ?? 0) !== revision) refresh();
     const sphere = new T.Sphere();
-    for (let { list, batch, max } of pools) {
+    for (const sign of signs) sign.visible = false;
+    for (let { list, batch, max } of pools.values()) {
       let count = 0;
       for (let obj of list) {
         if (obj.removed || obj.stowed) continue;
+        if (
+          !obj.moved &&
+          (Math.abs(obj.home.x - p.x) > max + 2 || Math.abs(obj.home.z - p.z) > max + 2)
+        )
+          continue;
         if (!obj.stationary || obj.garage || (!obj.body.isSleeping() && !obj.attached)) {
           obj.cache.copy(obj.body.translation());
           rot.copy(obj.body.rotation());
@@ -340,11 +595,18 @@ export function furniture(scene, sim, material, glass) {
           sphere.set(obj.cache, obj.garage ? 4 : 2.15);
           if (!frustum.intersectsSphere(sphere)) continue;
         }
+        if (obj.streetName && d < 45) {
+          const sign = (obj.sign ??= streetSign(obj));
+          sign.visible = true;
+          sign.matrix.copy(obj.pose);
+          sign.matrixWorldNeedsUpdate = true;
+        }
         batch.setMatrixAt(count++, obj.pose);
       }
       batch.count = count;
       batch.visible = count > 0;
       if (count) batch.instanceMatrix.needsUpdate = true;
     }
+    television?.(sim.tv, sim.time, p);
   };
 }

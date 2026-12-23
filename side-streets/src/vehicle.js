@@ -184,19 +184,22 @@ export function drive(sim, car, input, dt) {
     const rear = w.end > 0,
       locked = rear && hand;
     const grass = kind === 'grass';
-    let grip = grass ? 0.59 : kind === 'dirt' ? 0.72 : 1.05;
+    const grip = kind === 'marsh' ? 0.38 : grass ? 0.59 : kind === 'dirt' ? 0.72 : 1.05;
     const tireLimit = load * grip;
-    const braking = Math.min(
-      (Math.abs(along) * mass) / (dt * 4),
-      brake * (rear ? 3200 : 5400) + (locked ? 9000 : 0)
-    );
-    let fx = (rear ? motor / 2 : 0) - Math.sign(along) * braking;
-    const rolling = (grass ? 0.083 : kind === 'dirt' ? 0.055 : 0.015) * load;
+    // Near rest a braked tyre also balances the downslope component
+    // of gravity. The rear axle alone holds the car on the handbrake.
+    const still = clamp(1 - abs / 0.45, 0, 1);
+    const capacity = brake * (rear ? 3200 : 5400) + (locked ? 9000 : 0);
+    const hold = (still * (locked && !brake ? 2 : 1) * b.mass() * 9.81) / 4;
+    const braking = clamp((along * mass) / (dt * 4) - dir.y * hold, -capacity, capacity);
+    let fx = (rear ? motor / 2 : 0) - braking;
+    const rolling = (kind === 'marsh' ? 0.171 : grass ? 0.083 : kind === 'dirt' ? 0.055 : 0.015) * load;
     fx -= clamp(along * 460, -rolling, rolling);
     if (!input) fx -= along * 1400;
     const slipAngle = Math.atan2(across, Math.abs(along) + 1.8);
     let fy = -clamp(slipAngle * 59000, -Math.abs(across) * 4300, Math.abs(across) * 4300);
-    if (locked) fy *= 0.16;
+    if (locked) fy *= 0.16 + 0.84 * still;
+    fy += (still * side.y * load) / Math.max(0.5, n.y);
     // Combined braking, cornering and drive forces share one friction circle.
     const demand = Math.hypot(fx, fy);
     const scale = Math.min(1, tireLimit / Math.max(0.01, demand));
@@ -219,7 +222,9 @@ export function drive(sim, car, input, dt) {
     if (surface?.isDynamic()) surface.applyImpulseAtPoint(impulse.clone().negate(), point, true);
   }
   b.applyImpulse(linear.multiplyScalar(-(0.48 * linear.length() + 0.6) * dt), false);
-  if (input && (throttle || brake || input.steer)) b.wakeUp();
+  // A free-rolling car on a gentle slope can spend several seconds
+  // below the physics engine's sleep threshold after brake release.
+  if (input && (!hand || throttle || brake || input.steer)) b.wakeUp();
 }
 
 // Recompute the additional load only on a seat or trunk change. The parallel

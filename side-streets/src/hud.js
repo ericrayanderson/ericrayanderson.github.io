@@ -34,10 +34,12 @@ function pointer(s, view) {
   const pin = $('pointer');
   pin.hidden = true;
   if (!goal || goal.hide) return;
-  const d = distance(p, goal.point);
+  const nav = s.net?.directions(s);
+  const d = nav?.length ?? distance(p, goal.point);
   if (d < 3.8 && s.job !== 'dash') return;
   pin.hidden = false;
-  const p2 = goal.point.clone().addScaledVector(up, goal.area ? 2.45 : 1.31);
+  const guide = nav?.path.find((q) => distance(p, q) > (s.riding ? 32 : 19));
+  const p2 = (guide ?? goal.point).clone().addScaledVector(up, guide ? 2.79 : goal.area ? 2.45 : 1.31);
   const at = view.project(p2);
   const w = innerWidth,
     h = innerHeight;
@@ -52,7 +54,7 @@ function pointer(s, view) {
     const y = h * 0.46 - Math.cos(bearing) * h * 0.222;
     place(pin, clamp(x, 47, w - 47), clamp(y, touch && w < h ? 213 : 103, h * 0.68));
   }
-  const label = Math.max(1, Math.round(d)) + ' m';
+  const label = d > 999 ? (d / 1000).toFixed(1) + ' km' : Math.max(1, Math.round(d)) + ' m';
   if (pin.firstElementChild.textContent !== label) pin.firstElementChild.textContent = label;
 }
 export function hud(app) {
@@ -69,7 +71,7 @@ export function hud(app) {
   $('light').classList.toggle('active', !!c?.lights);
   show('crosshair', s.nearCamera && !c);
   set('money', '$' + s.cash.toLocaleString('en-US'));
-  set('jobName', jobs[s.job].title);
+  set('jobName', s.tour ? 'Scenic drive' : jobs[s.job].title);
   const active = s.job === 'parcel' || s.job === 'cash';
   let step = s.goal?.step || 'Map & jobs';
   if (active && s.held?.mission && s.focus?.type === 'car' && !s.focus?.cargo)
@@ -78,7 +80,7 @@ export function hud(app) {
     step = 'Walk to the car to load it';
   if (active && !s.held && s.focus?.cargo?.mission) step = 'Drive to the marked bay';
   if (c && s.inShop() && !s.heat) step = 'Repair & respray • $60';
-  set('jobStep', step);
+  set('jobStep', s.tour ? 'Steer to take over' : step);
   const pursuit = s.heat > 0;
   show('pursuit', pursuit);
   if (pursuit) {
@@ -118,7 +120,7 @@ export function hud(app) {
     if (feat) info = '<b>' + feat + '</b>';
   } else if (c) {
     info =
-      key(pad ? 'NORTH' : 'E', 'Exit') +
+      key(pad ? 'NORTH' : 'E', s.tour ? 'Take over' : use) +
       key(pad ? 'L1' : 'Space', 'Handbrake') +
       key(pad ? 'WEST' : 'F', secondary);
     if (c.cargo) info = '<b>' + c.cargo.name + '</b>' + info;

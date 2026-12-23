@@ -1,4 +1,21 @@
 import { clamp, distance } from './math.js';
+// Distance to the closest bank, including the inlet and lagoon.
+// Only queried four times a second. Between readings the audio graph
+// fades smoothly so crossing a seawall never starts a sound abruptly.
+export function shoreMix(geo, p) {
+  let d2 = 72 ** 2;
+  for (const polygon of geo.land)
+    for (const ring of polygon) {
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [x, z] = ring[i],
+          dx = ring[j][0] - x,
+          dz = ring[j][1] - z;
+        const t = clamp(((p.x - x) * dx + (p.z - z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+        d2 = Math.min(d2, (x + dx * t - p.x) ** 2 + (z + dz * t - p.z) ** 2);
+      }
+    }
+  return (1 - Math.sqrt(d2) / 72) ** 2;
+}
 // Synthesized locally. A user gesture creates the audio graph on mobile Safari.
 export class Sound {
   constructor(on) {
@@ -25,6 +42,14 @@ export class Sound {
       this.skid = this.engine('noise', 1560);
       this.rush = this.engine('noise', 270);
 
+      this.surf = this.engine('noise', 672);
+      this.foam = this.engine('noise', 2158);
+      this.surf.source.playbackRate.value = 0.756;
+      this.foam.source.playbackRate.value = 1.219;
+      this.surf.filter.Q.value = 0.616;
+      this.foam.filter.Q.value = 0.462;
+      this.waveAt = -1;
+      this.coast = 0;
       this.rpm = 860;
       this.ambientAt = 0;
     }
@@ -171,7 +196,7 @@ export class Sound {
     const t = this.ctx.currentTime;
     if (!active) {
       if (this.active)
-        for (let item of [this.idle, this.pull, this.skid, this.wail, this.rush])
+        for (let item of [this.idle, this.pull, this.skid, this.wail, this.rush, this.surf, this.foam])
           item.g.setTargetAtTime(0, t, 0.022);
       this.active = false;
       return;
@@ -207,10 +232,28 @@ export class Sound {
       if (!car.inactive) dist = Math.min(dist, distance(s.position(), car.body.translation()));
     this.wail.g.setTargetAtTime(clamp(1 - dist / 99, 0, 1) * 0.121, t, 0.046);
     this.wail.source.frequency.setTargetAtTime(676 + Math.sin(t * 5.2) * 222, t, 0.035);
+    if (s.geo && t > this.waveAt) {
+      this.waveAt = t + 0.24;
+      this.coast = shoreMix(s.geo, s.position());
+      const phase = 0.83 * t + 0.714 * Math.sin(t * 0.39);
+      const swell = (0.5 + 0.5 * Math.cos(phase)) ** 2;
+      const wash = 0.5 + 0.5 * Math.cos(phase - 0.86);
+      const amount = this.coast * (driving ? 0.71 : 1);
+      this.surf.filter.frequency.setTargetAtTime(414 + swell * 507, t, 0.207);
+      this.surf.g.setTargetAtTime(amount * (0.083 + 0.21 * swell), t, 0.188);
+      this.foam.g.setTargetAtTime(amount * (0.029 + 0.115 * wash ** 3), t, 0.264);
+    }
     if (!driving && t > this.ambientAt) {
       this.ambientAt = t + 4 + Math.random() * 13;
-      for (let i = 0; i < 3; i++)
-        this.tone('sine', 1170 + i * 400, 1961 + i * 413, 0.13, 0.041, i * 0.137);
+      if (this.coast > 0.24) {
+        // A short falling call with a fainter answer.
+        for (const delay of [0, 0.39]) {
+          this.tone('sine', 1288, 746, 0.369, 0.033, delay);
+          this.tone('triangle', 2530, 1529, 0.282, 0.008, delay + 0.025);
+        }
+      } else
+        for (let i = 0; i < 3; i++)
+          this.tone('sine', 1170 + i * 400, 1961 + i * 413, 0.13, 0.041, i * 0.137);
     }
   }
 }

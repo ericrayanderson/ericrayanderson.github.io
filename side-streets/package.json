@@ -1,7 +1,7 @@
 {
   "name": "side-streets",
-  "description": "An open-world suburban getaway driving game for the browser.",
-  "version": "1.0.0",
+  "description": "A physics-based driving and exploration game set in Groton Long Point and Briar Glen.",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -16,6 +16,7 @@
     "build": "vite build",
     "pages": "npm run build && node -e \"require('node:fs').copyFileSync('dist/index.html','index.html')\"",
     "test": "npm run build && node --test test/*.test.js",
+    "test:drive": "node test/coastal-drive.mjs",
     "test:browser": "node test/browser.mjs",
     "format": "prettier --write src/*.js src/*.html src/*.css test/*.js test/*.mjs vite.config.mjs"
   },
